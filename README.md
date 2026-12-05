@@ -7,7 +7,6 @@ Web app installable (PWA, iPhone compris) qui surveille en direct les dépôts G
 - **Issues et PR** : tout ce qui est ouvert, tous dépôts confondus.
 - **CI** : dernières exécutions GitHub Actions, statut, branche, durée.
 - **Agents et skills** : les agents (`.claude/agents/*.md`, `agents/` des plugins) et skills (`SKILL.md`) Claude Code, avec leur contenu.
-- **Tâches planifiées** : les deux tâches cloud Remote Cockpit (traitement des issues, rapport quotidien) : état, prochaine et dernière exécution, lancer maintenant, pause, modifier l’horaire, le modèle et les instructions. Ne fonctionne que dans Claude (connecteur Claude Code Remote) ; ailleurs, l’onglet renvoie vers claude.ai/code.
 
 ## Installer sur iPhone
 
@@ -22,4 +21,4 @@ Sans jeton, GitHub autorise 60 requêtes/heure. L’app ne relit un dépôt que 
 
 ## Fichiers
 
-`index.html` · `app.css` · `app.js` (interface) · `monitor.js` (données suivies) · `core.js` (détection des agents et skills) · `tasks.js` (tâches planifiées) · `sw.js` (hors ligne) · `snapshot.js` (relevé affiché avant la première mise à jour, généré par `node scan.mjs owner/repo --branches dev > snapshot.js` avec la CLI `gh`).
+`index.html` · `app.css` · `app.js` (interface) · `monitor.js` (données suivies) · `core.js` (détection des agents et skills) · `sw.js` (hors ligne) · `snapshot.js` (relevé affiché avant la première mise à jour, généré par `node scan.mjs owner/repo --branches dev > snapshot.js` avec la CLI `gh`).

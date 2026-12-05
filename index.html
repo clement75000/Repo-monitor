@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
-<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="top">
@@ -34,9 +34,8 @@
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
     <p class="status" id="status" role="status"></p>
     <div class="banner" id="banner" hidden>
-      <p><b>Mise à jour en direct indisponible ici.</b> Cet affichage ne peut pas joindre api.github.com (claude.ai bloque les appels réseau des pages) : vous voyez le dernier relevé enregistré, refait régulièrement par une tâche planifiée.</p>
-      <button type="button" class="go" id="viaClaude" hidden>Rafraîchir via Claude</button>
-      <button type="button" id="dl" hidden>Télécharger l’appli</button>
+      <p><b>Mise à jour en direct indisponible ici.</b> Cet affichage ne peut pas joindre api.github.com (claude.ai bloque les appels réseau des pages) : vous voyez le dernier relevé enregistré.</p>
+      <button type="button" class="go" id="dl" hidden>Télécharger l’appli</button>
     </div>
     <p class="install" id="install" hidden>Pour l’installer : bouton Partager de Safari, puis « Sur l’écran d’accueil ».</p>
   </div>
@@ -47,7 +46,6 @@
       <a href="#travaux" data-tab="travaux"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg><span class="long">Issues et PR</span><span class="short">Travaux</span></a>
       <a href="#ci" data-tab="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>CI</a>
       <a href="#skills" data-tab="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M7 7V5h10v2M8 12h8M8 15h5"/></svg><span class="long">Agents et skills</span><span class="short">Skills</span></a>
-      <a href="#taches" data-tab="taches"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2.5h6"/></svg><span class="long">Tâches planifiées</span><span class="short">Tâches</span></a>
     </div>
   </nav>
 </header>
@@ -73,7 +71,6 @@
     <div class="row end"><button type="button" id="cpMd">Copier en Markdown</button><button type="button" id="cpJson">Copier en JSON</button></div>
     <div id="cat"></div>
   </section>
-  <section data-view="taches" aria-label="Tâches planifiées" hidden><div id="tasks"></div></section>
   <div class="side" id="side"></div>
 </main>
 
@@ -97,28 +94,9 @@
   </form>
 </dialog>
 
-<dialog id="taskDlg" aria-labelledby="tkT">
-  <form id="tkForm" class="cfgform">
-    <h2 id="tkT">Modifier la tâche</h2>
-    <label>Nom<input type="text" id="tkName" maxlength="200" autocomplete="off"></label>
-    <div class="tk-2">
-      <label>Jours<select id="tkDays"></select></label>
-      <label>Heure <small>votre heure locale</small><input type="time" id="tkTime" step="60" required></label>
-    </div>
-    <label>Modèle<select id="tkModel"></select></label>
-    <label>Instructions <small>remplacent entièrement le message envoyé à chaque exécution</small><textarea id="tkPrompt" rows="12" spellcheck="false"></textarea></label>
-    <p class="tk-note" id="tkMsg" role="status"></p>
-    <div class="row">
-      <button class="go" type="submit" id="tkSave">Enregistrer</button>
-      <button type="button" id="tkCancel">Annuler</button>
-    </div>
-  </form>
-</dialog>
-
-<script src="core.js?v=6"></script>
-<script src="monitor.js?v=6"></script>
-<script src="snapshot.js?v=6"></script>
-<script src="tasks.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="core.js"></script>
+<script src="monitor.js"></script>
+<script src="snapshot.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
