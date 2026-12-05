@@ -58,7 +58,7 @@
 
   const ACTIONS = { opened: 'opened', closed: 'closed', reopened: 'reopened', labeled: 'labelled', unlabeled: 'unlabelled', assigned: 'assigned', unassigned: 'unassigned', edited: 'edited', synchronize: 'updated', ready_for_review: 'ready for review', converted_to_draft: 'converted to draft' };
 
-  /** One line per public event, in French. */
+  /** One line per public event. */
   function describeEvent(e) {
     const p = e.payload || {};
     const repo = e.repo && e.repo.name;
@@ -177,6 +177,23 @@
       catch (e) { if (e.fatal) throw e; out.protected = prev && typeof prev.protected === 'boolean' ? prev.protected : null; }
     }
 
+    // Who must approve before a fork's PR can run the workflows (Settings → Actions). GitHub shows this
+    // setting to repository admins only, so it needs a token with Administration: read; without a token
+    // it is not asked at all, to spare the 60 requests/hour. A successful read is kept for a day.
+    const FORK_POLICIES = ['first_time_contributors_new_to_github', 'first_time_contributors', 'all_external_contributors'];
+    if (prev && prev.forkApproval && now - (prev.fetched.forkApproval || 0) < 24 * 60 * MIN) out.forkApproval = prev.forkApproval;
+    else if (!opts.authed) out.forkApproval = { policy: null, why: 'token' };
+    else {
+      try {
+        const p = (await api.json(base + '/actions/permissions/fork-pr-contributor-approval')).approval_policy;
+        out.forkApproval = FORK_POLICIES.includes(p) ? { policy: p } : { policy: null, why: 'unknown' };
+        if (out.forkApproval.policy) out.fetched.forkApproval = now;
+      } catch (e) {
+        if (e.fatal) throw e;
+        out.forkApproval = { policy: null, why: e.status === 403 || e.status === 404 ? 'denied' : 'error' };
+      }
+    }
+
     // How far the work branch is ahead of the release branch (dev vs main): only changes with a push.
     const pair = releasePair(repo.default_branch, out.runs, opts.branches);
     if (!pair) out.release = null;
@@ -258,6 +275,17 @@
       deps: arch || (known && !code && !f.workflows ? 'No dependency manifest or workflow, so nothing to update.' : ''),
       green: arch || (f && !f.workflows && !hasRuns ? 'No CI workflow to check.' : ''),
       prs: arch, issues: arch,
+      forks: arch || (f && !f.workflows && !hasRuns ? 'No CI workflow, so a fork’s PR has nothing to run.' : ''),
+    };
+    const fa = r.forkApproval || { policy: null, why: 'token' };
+    const FA_TEXT = {
+      first_time_contributors_new_to_github: 'Only contributors new to GitHub need approval: any other account’s PR runs your workflows straight away.',
+      first_time_contributors: 'Only a first contribution needs approval: after one merged PR, an account’s PRs run your workflows unchecked.',
+    };
+    const FA_WHY = {
+      token: 'GitHub shows this setting only to admins: add a token with Administration: read in Settings to check it.',
+      denied: 'The token can’t read this setting: give it Administration: read on this repository.',
+      unknown: 'GitHub gave an unexpected answer.', error: 'Couldn’t read it this time.',
     };
     const list = [
       { id: 'desc', label: 'Repository description', ok: !!r.description, detail: r.description ? '' : 'One sentence saying what the repository is for.', fix: { label: 'Add', url: gh } },
@@ -266,6 +294,7 @@
       { id: 'ci', label: 'CI set up', ok: f ? f.workflows > 0 : r.runs ? r.runs.some((x) => x.event !== 'dynamic') : null, detail: f && !f.workflows ? 'No GitHub Actions workflow tests each change.' : '', fix: { label: 'Set up', url: gh + '/actions/new' } },
       { id: 'protected', label: 'Branch ' + r.default_branch + ' protected', ok: typeof r.protected === 'boolean' ? r.protected : null, detail: r.protected === false ? 'Nothing stops a direct push or a merge with failing CI.' : '', fix: { label: 'Protect', url: gh + '/settings/branches' } },
       { id: 'deps', label: 'Dependency updates', ok: f ? f.deps : null, detail: f && !f.deps ? 'No Dependabot or Renovate: known vulnerabilities stay' + (code ? ' (' + f.manifests.concat(f.workflows ? ['github-actions'] : []).join(', ') + ').' : '.') : '', fix: { label: 'Enable', url: gh + '/new/' + r.default_branch + '?filename=.github/dependabot.yml' } },
+      { id: 'forks', label: 'Fork PRs need approval to run CI', ok: fa.policy ? fa.policy === 'all_external_contributors' : null, detail: fa.policy ? FA_TEXT[fa.policy] || '' : '', note: fa.policy ? '' : FA_WHY[fa.why] || '', fix: { label: 'Require', url: gh + '/settings/actions' } },
       { id: 'green', label: 'CI green', ok: r.runs ? !failing.length : null, detail: failing.length ? (oldFail.length ? 'Failing for more than 7 days: ' : 'Failing: ') + failing.map((x) => x.name + ' (' + x.branch + ')').join(', ') : '', fix: failing[0] ? { label: 'See the error', url: failing[0].url } : null },
       { id: 'prs', label: 'No PR left waiting', ok: r.issues ? !oldPRs.length : null, detail: oldPRs.length ? plural(oldPRs.length, 'PR') + ' open for more than 7 days' : '', fix: oldPRs[0] ? { label: 'Review', url: oldPRs[0].url } : null },
       { id: 'issues', label: 'No forgotten issue', ok: r.issues ? !quiet.length : null, detail: quiet.length ? plural(quiet.length, 'issue') + ' with no activity for 30 days' : '', fix: quiet[0] ? { label: 'See', url: gh + '/issues?q=is%3Aopen+sort%3Aupdated-asc' } : null },

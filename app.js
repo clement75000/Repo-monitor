@@ -90,8 +90,8 @@
 
   function ciLine(r) {
     const groups = Monitor.ciByBranch(r, r.runs, extraBranches());
-    if (!groups) return '<span class="cib unknown">CI non lue</span>';
-    if (!groups.some((g) => g.runs.length)) return '<span class="cib none">Pas de CI</span>';
+    if (!groups) return '<span class="cib unknown">CI not read</span>';
+    if (!groups.some((g) => g.runs.length)) return '<span class="cib none">No CI</span>';
     return groups.slice().sort((x, y) => (x.runs.length ? 0 : 1) - (y.runs.length ? 0 : 1)).map((g) => {
       const run = g.failing[0] || g.runs[0];
       const label = (g.pr ? (g.count > 1 ? g.count + ' PRs' : 'PR') : g.branch) + ' ' + CI_MARK[g.state];
@@ -202,9 +202,9 @@
       const next = todo([r]).find((a) => a.level !== 'info');
       const w = worstCi(r);
       return '<article class="repo"><div class="hd"><h3><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h3>' +
-        (w === 'none' || w === 'unknown' ? '<span class="pill none">' + (w === 'none' ? 'Pas de CI' : 'CI non lue') + '</span>' : '') + '</div>' +
+        (w === 'none' || w === 'unknown' ? '<span class="pill none">' + (w === 'none' ? 'No CI' : 'CI not read') + '</span>' : '') + '</div>' +
         (r.description ? '<p>' + esc(r.description) + '</p>' : '') +
-        (w !== 'none' && w !== 'unknown' ? '<div class="cil" aria-label="CI par branche">' + ciLine(r) + '</div>' : '') +
+        (w !== 'none' && w !== 'unknown' ? '<div class="cil" aria-label="CI by branch">' + ciLine(r) + '</div>' : '') +
         (r.release && r.release.ahead ? '<p class="rel' + (r.release.prs.length >= 3 ? ' due' : '') + '"><a href="' + safeUrl(r.release.url) + '" target="_blank" rel="noopener">' + esc(releaseText(r.release)) + '</a>' + (r.release.prs.length >= 3 ? ': a release may be due.' : '') + '</p>' : '') +
         (next ? '<p class="next"><span class="lamp ' + next.level + '" aria-hidden="true"></span>Next step: <a href="' + safeUrl(next.url) + '" target="_blank" rel="noopener">' + esc(next.text.charAt(0).toLowerCase() + next.text.slice(1)) + '</a></p>' : '') +
         (strip.some((n) => n) ? '<div class="strip" role="img" aria-label="Activity over the last 14 days: ' + strip.reduce((x, y) => x + y, 0) + ' events">' + strip.map((n, i) => i < firstDay ? '<i class="na" style="height:6%" title="' + esc(dayLabel(i)) + ': not read"></i>' : '<i class="' + (n ? '' : 'z') + '" style="height:' + (n ? Math.max(12, (100 * n) / max) : 6) + '%" title="' + plural(n, 'event') + ' on ' + esc(dayLabel(i)) + '"></i>').join('') + '</div>' +
@@ -396,7 +396,7 @@
       return '<section class="hcard"><header><div><h2><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><small>' + (hs.bad.length ? plural(hs.bad.length, 'check') + ' to fix' : 'All in order') + '</small></div>' +
         '<div class="score ' + (hs.bad.length ? 'warn' : 'ok') + '" role="img" aria-label="' + hs.ok + ' checks out of ' + hs.n + '"><b>' + hs.ok + '</b>/' + hs.n + '<i style="--p:' + pct + '%"></i></div></header><ul class="checks-list">' +
         checks.map((c) => '<li class="' + (c.na ? 'na' : c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'unk') + '"><span class="mark" aria-hidden="true">' + (c.na ? '–' : c.ok === true ? '✓' : c.ok === false ? '✗' : '?') + '</span><div><b>' + esc(c.label) + (c.na ? ' <span class="pill">Not needed</span>' : '') + '</b>' +
-          (c.na ? '<small>' + esc(c.na) + '</small>' : c.ok === null ? '<small>Not read yet.</small>' : c.detail ? '<small>' + esc(c.detail) + '</small>' : '') + '</div>' +
+          (c.na ? '<small>' + esc(c.na) + '</small>' : c.ok === null ? '<small>' + esc(c.note || 'Not read yet.') + '</small>' : c.detail ? '<small>' + esc(c.detail) + '</small>' : '') + '</div>' +
           (c.ok === false && c.fix ? '<a class="lnk" href="' + safeUrl(c.fix.url) + '" target="_blank" rel="noopener">' + esc(c.fix.label) + '</a>' : '') + '</li>').join('') + '</ul></section>';
     }).join('');
     $('health').innerHTML = cards || '<div class="empty">Nothing to fix in ' + (ui.repo ? 'this repository' : 'your repositories') + '.</div>';
@@ -434,7 +434,7 @@
 
   function renderSide() {
     const bad = ui.tab === 'apercu' || ui.tab === 'settings' ? [] : repos().filter((r) => r.ok === false);
-    $('side').innerHTML = bad.length ? '<p><b>Non lus :</b> ' + bad.map((r) => esc(r.full_name) + ' (' + esc(r.error) + ')').join(', ') + '</p>' : '';
+    $('side').innerHTML = bad.length ? '<p><b>Not read:</b> ' + bad.map((r) => esc(r.full_name) + ' (' + esc(r.error) + ')').join(', ') + '</p>' : '';
   }
 
   const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills, sante: renderSante, settings: () => {} };
@@ -500,7 +500,7 @@
     b.textContent = open ? 'Show content' : 'Hide content';
     c.classList.toggle('full', !open);
     if (open) c.querySelector('pre')?.remove();
-    else { const p = document.createElement('pre'); p.textContent = shownItems[Number(b.dataset.more)].body || '(vide)'; c.insertBefore(p, c.querySelector('.path')); }
+    else { const p = document.createElement('pre'); p.textContent = shownItems[Number(b.dataset.more)].body || '(empty)'; c.insertBefore(p, c.querySelector('.path')); }
   });
   async function copy(btn, text) {
     const label = btn.textContent;
@@ -614,7 +614,7 @@
       const now = Date.now();
       const details = await RepoScan.pool(metas, 3, async (m) => {
         let d;
-        try { d = { ...(await Monitor.repoDetail(api, m, prev.get(m.full_name), { branches, now })), ok: true }; }
+        try { d = { ...(await Monitor.repoDetail(api, m, prev.get(m.full_name), { branches, now, authed: !!settings.token })), ok: true }; }
         catch (e) {
           if (e.fatal) throw e;
           d = { ...(prev.get(m.full_name) || Monitor.pickRepo(m)), ok: false, error: e.message };

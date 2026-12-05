@@ -29,7 +29,7 @@ for (const full of names) {
   try {
     const meta = await api.json('/repos/' + full);
     if (meta.private) continue; // public repositories only
-    repos.push({ ...(await Monitor.repoDetail(api, meta, undefined, { branches, now })), ok: true });
+    repos.push({ ...(await Monitor.repoDetail(api, meta, undefined, { branches, now, authed: true })), ok: true });
     try { events.push(...(await api.json('/repos/' + full + '/events?per_page=100')).map(Monitor.describeEvent)); } catch {}
   } catch (e) {
     repos.push({ full_name: full, name: full.split('/')[1], url: 'https://github.com/' + full, ok: false, error: 'not read in this snapshot (read by the live update)' });
