@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=11">
+<link rel="stylesheet" href="app.css?v=12">
 </head>
 <body>
 <div class="shell">
@@ -33,12 +33,12 @@
       <a href="#skills" data-tab="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M7 7V5h10v2M8 12h8M8 15h5"/></svg><span class="long">Agents and skills</span><span class="short">Skills</span></a>
       <a href="#sante" data-tab="sante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1.5-2.5 2 4L15 12h1"/></svg>Health<span class="count" data-count="sante" hidden></span></a>
   </div>
-    <button type="button" class="navbtn" id="openCfg" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Settings</span></button>
+    <a href="#settings" data-tab="settings" class="navcfg"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a>
   </nav>
   <div class="railfoot">
     <p class="meta" id="meta">Loading…</p>
     <div class="topbtns">
-      <button type="button" class="phone-only" id="openCfg2" aria-haspopup="dialog" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+      <a href="#settings" data-tab="settings" class="phone-only iconbtn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></a>
       <button type="button" class="go" id="go" disabled hidden>Update now</button>
       <button type="button" id="stop" hidden>Stop</button>
     </div>
@@ -48,7 +48,7 @@
   <header class="pagebar">
     <div class="wrap pagerow">
       <h1 id="pageTitle">Overview</h1>
-      <div class="filters filterrow">
+      <div class="filters filterrow" id="filters">
         <select id="repoSel" aria-label="Repository"><option value="">All repositories</option></select>
         <input type="search" id="q" placeholder="Search… ( / )" aria-label="Search">
         <div class="seg" id="seg" role="group" aria-label="Filter"></div>
@@ -81,34 +81,33 @@
     <div class="row end"><button type="button" id="cpMd">Copy as Markdown</button><button type="button" id="cpJson">Copy as JSON</button></div>
     <div id="cat"></div>
   </section>
+  <section data-view="settings" aria-label="Settings" hidden>
+    <form id="cfgForm" class="cfgform">
+      <label>GitHub account <small>user or organisation; only its public repositories are followed</small><input type="text" id="owner" value="clement75000" autocomplete="off" spellcheck="false" required></label>
+      <label>Other branches for agents and skills <small>comma-separated, e.g. dev</small><input type="text" id="branches" spellcheck="false"></label>
+      <label>Automatic refresh
+        <select id="every"><option value="5">Every 5 min</option><option value="15" selected>Every 15 min</option><option value="30">Every 30 min</option><option value="0">Never</option></select></label>
+      <label>GitHub token, optional <small>without a token: 60 requests/hour, enough for a few repositories. A token with no permissions at all raises it to 5,000/hour. Kept only on this device.</small><input type="password" id="token" autocomplete="off" spellcheck="false"></label>
+      <div class="checks">
+        <label><input type="checkbox" id="forks"> Include forks</label>
+        <label><input type="checkbox" id="archived"> Include archived repositories</label>
+      </div>
+      <div class="row">
+        <button type="submit" class="go" id="save">Save and update</button>
+        <button type="reset" id="revert">Undo changes</button>
+        <button type="button" id="clear">Clear local data</button>
+      </div>
+      <p class="saved" id="saved" role="status"></p>
+    </form>
+  </section>
   <div class="side" id="side"></div>
 </main>
 </div>
 </div>
 
-<dialog id="cfg" aria-labelledby="cfgT">
-  <form method="dialog" id="cfgForm" class="cfgform">
-    <h2 id="cfgT">Settings</h2>
-    <label>GitHub account <small>user or organisation; only its public repositories are followed</small><input type="text" id="owner" value="clement75000" autocomplete="off" spellcheck="false" required></label>
-    <label>Other branches for agents and skills <small>comma-separated, e.g. dev</small><input type="text" id="branches" spellcheck="false"></label>
-    <label>Automatic refresh
-      <select id="every"><option value="5">Every 5 min</option><option value="15" selected>Every 15 min</option><option value="30">Every 30 min</option><option value="0">Never</option></select></label>
-    <label>GitHub token, optional <small>without a token: 60 requests/hour, enough for a few repositories. A token with no permissions at all raises it to 5,000/hour. Kept only on this device.</small><input type="password" id="token" autocomplete="off" spellcheck="false"></label>
-    <div class="checks">
-      <label><input type="checkbox" id="forks"> Include forks</label>
-      <label><input type="checkbox" id="archived"> Include archived repositories</label>
-    </div>
-    <div class="row">
-      <button class="go" value="save" id="save">Save and update</button>
-      <button value="cancel" formnovalidate>Close</button>
-      <button type="button" id="clear">Clear local data</button>
-    </div>
-  </form>
-</dialog>
-
-<script src="core.js?v=11"></script>
-<script src="monitor.js?v=11"></script>
-<script src="snapshot.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="core.js?v=12"></script>
+<script src="monitor.js?v=12"></script>
+<script src="snapshot.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

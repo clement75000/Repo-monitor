@@ -186,10 +186,9 @@ mark{background:color-mix(in srgb,var(--acc) 30%,transparent);color:inherit;bord
 .empty a{color:var(--acc);font-weight:600;text-decoration:none}
 .side{margin-top:28px;color:var(--mute);font-size:13px}
 
-/* ---------- Settings dialog ---------- */
-dialog{border:1px solid var(--line);border-radius:var(--r-l);padding:0;background:var(--card);color:var(--ink);width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 40px);box-shadow:0 20px 60px rgb(0 0 0/.35)}
-dialog::backdrop{background:rgb(8 14 24/.55);backdrop-filter:blur(2px)}
-.cfgform{display:grid;gap:14px;padding:22px}
+/* ---------- Settings page ---------- */
+.cfgform{display:grid;gap:18px;max-width:640px;padding:24px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--card);box-shadow:var(--shadow)}
+.saved{margin:0;color:var(--ok);font-size:14px;font-weight:500}.saved:empty{display:none}
 .cfgform label{display:grid;gap:5px;font-size:14px;font-weight:600}
 .cfgform small{color:var(--mute);font-weight:400}
 .checks{display:flex;flex-wrap:wrap;gap:4px 18px}
@@ -197,9 +196,11 @@ dialog::backdrop{background:rgb(8 14 24/.55);backdrop-filter:blur(2px)}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
 
 /* ---------- Settings in the side menu ---------- */
-.navbtn{width:100%;justify-content:flex-start;gap:10px;margin-top:10px;padding:0 10px;min-height:40px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--mute);font-weight:500;font-size:15px}
-.navbtn:hover{color:var(--ink);background:var(--line2);border-radius:var(--r-s)}
-.navbtn svg{width:20px;height:20px}
+.tabs .navcfg{position:relative;margin-top:21px}
+.tabs .navcfg::before{content:"";position:absolute;left:0;right:0;top:-11px;border-top:1px solid var(--line)}
+.iconbtn{min-height:40px;padding:0 12px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--card);color:var(--ink);align-items:center;justify-content:center}
+.iconbtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.iconbtn[aria-current=page]{background:var(--acc-bg);color:var(--acc);border-color:transparent}
 .phone-only{display:none!important}
 
 /* ---------- Repo grid ---------- */
@@ -298,7 +299,9 @@ button.cib{border:0;min-height:0;cursor:pointer}
   .runs tr.grp{display:block;padding:12px 12px 2px}.runs tr.grp th{display:block;padding:0;border:0}
   .row.end{display:none}
   .banner{font-size:13px}
-  .navbtn{display:none}
+  .tabs .navcfg{display:none}
+  .iconbtn{min-height:38px}
+  .cfgform{padding:18px}
   .seg.small{width:auto}.seg.small button{flex:none}
   .phone-only{display:inline-flex!important}
   .tabs a{font-size:10px}

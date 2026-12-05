@@ -67,7 +67,8 @@
     sante: [['all', 'All checks'], ['bad', 'To fix']],
   };
   function renderSeg() {
-    const segs = SEGS[ui.tab];
+    $('filters').hidden = ui.tab === 'settings';
+    const segs = SEGS[ui.tab] || [];
     $('seg').innerHTML = segs.map(([k, l]) => '<button type="button" data-seg="' + k + '" aria-pressed="' + (ui.seg[ui.tab] === k) + '">' + esc(l) + '</button>').join('');
     $('q').hidden = ui.tab === 'ci' || ui.tab === 'apercu' || ui.tab === 'sante';
   }
@@ -364,12 +365,12 @@
   }
 
   function renderSide() {
-    const bad = ui.tab === 'apercu' ? [] : repos().filter((r) => r.ok === false);
+    const bad = ui.tab === 'apercu' || ui.tab === 'settings' ? [] : repos().filter((r) => r.ok === false);
     $('side').innerHTML = bad.length ? '<p><b>Non lus :</b> ' + bad.map((r) => esc(r.full_name) + ' (' + esc(r.error) + ')').join(', ') + '</p>' : '';
   }
 
-  const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills, sante: renderSante };
-  const TITLES = { apercu: 'Overview', activite: 'Activity', travaux: 'PRs and issues', ci: 'Continuous integration', skills: 'Agents and skills', sante: 'Repository health' };
+  const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills, sante: renderSante, settings: () => {} };
+  const TITLES = { apercu: 'Overview', activite: 'Activity', travaux: 'PRs and issues', ci: 'Continuous integration', skills: 'Agents and skills', sante: 'Repository health', settings: 'Settings' };
   function renderCounts() {
     const all = repos();
     const set = (k, n, cls) => { const el = document.querySelector('[data-count="' + k + '"]'); if (!el) return; el.hidden = !n; el.textContent = n; el.className = 'count ' + (cls || ''); };
@@ -394,7 +395,10 @@
   // ---------- Navigation and interactions ----------
   function route() {
     const h = location.hash.slice(1);
+    const prev = ui.tab;
     ui.tab = VIEWS[h] ? h : 'apercu';
+    // Fill the form only on arrival, so a background refresh never overwrites what is being typed.
+    if (ui.tab === 'settings' && prev !== 'settings') { fillSettings(); $('saved').textContent = ''; }
     render();
   }
   window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
@@ -431,10 +435,10 @@
     for (const k of ['owner', 'branches', 'every', 'token']) $(k).value = settings[k];
     $('forks').checked = settings.forks; $('archived').checked = settings.archived;
   }
-  $('openCfg').addEventListener('click', () => { fillSettings(); $('cfg').showModal(); });
-  $('openCfg2').addEventListener('click', () => { fillSettings(); $('cfg').showModal(); });
-  $('cfg').addEventListener('close', () => {
-    if ($('cfg').returnValue !== 'save') return;
+  $('cfgForm').addEventListener('reset', (e) => { e.preventDefault(); fillSettings(); $('saved').textContent = ''; });
+  $('cfgForm').addEventListener('input', () => { $('saved').textContent = ''; });
+  $('cfgForm').addEventListener('submit', (e) => {
+    e.preventDefault();
     const ownerChanged = $('owner').value.trim().toLowerCase() !== String(settings.owner).toLowerCase();
     Object.assign(settings, { owner: $('owner').value.trim(), branches: $('branches').value.trim(), every: $('every').value, forks: $('forks').checked, archived: $('archived').checked, token: $('token').value.trim() });
     store.set('rm.token', settings.token || null);
@@ -442,6 +446,7 @@
     store.set('rm.settings', JSON.stringify(rest));
     if (ownerChanged) { state = { repos: [], events: [] }; ui.repo = ''; render(); }
     schedule();
+    $('saved').textContent = live ? 'Saved. Updating…' : 'Saved.';
     if (live) update();
   });
   $('clear').addEventListener('click', () => {
