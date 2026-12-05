@@ -393,11 +393,11 @@
     html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\s*/, '');
     for (const f of ['core.js', 'monitor.js', 'tasks.js', 'app.js']) {
       const code = (await get(f)).replace(/<\/script/gi, '<\\/script');
-      html = html.replace('<script src="' + f + '"><\/script>', () => '<script>' + code + '<\/script>');
+      html = html.replace(new RegExp('<script src="' + f.replace('.', '\\.') + '(\\?[^"]*)?"><\\/script>'), () => '<script>' + code + '<\/script>');
     }
-    html = html.replace('<script src="snapshot.js"><\/script>', () => '<script>window.SNAPSHOT = ' + JSON.stringify(state).replace(/</g, '\\u003c') + ';<\/script>');
+    html = html.replace(/<script src="snapshot\.js(\?[^"]*)?"><\/script>/, () => '<script>window.SNAPSHOT = ' + JSON.stringify(state).replace(/</g, '\\u003c') + ';<\/script>');
     const css = await get('app.css');
-    return html.replace('<link rel="stylesheet" href="app.css">', () => '<style>' + css + '</style>');
+    return html.replace(/<link rel="stylesheet" href="app\.css(\?[^"]*)?">/, () => '<style>' + css + '</style>');
   }
   async function offerDownload() {
     const dl = await (window.claude?.use?.('downloads') ?? null);
