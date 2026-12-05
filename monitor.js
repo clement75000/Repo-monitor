@@ -130,7 +130,7 @@
 
     // Agents and skills only change with a push (or a change of branches to read).
     const branchKey = branches.join(',');
-    if (pushedSame && prev.items && prev.branchKey === branchKey && prev.files) { out.items = prev.items; out.files = prev.files; }
+    if (pushedSame && prev.items && prev.branchKey === branchKey && prev.files && prev.files.manifests) { out.items = prev.items; out.files = prev.files; }
     else if (repo.size === 0) { out.items = []; out.files = filesOf([]); }
     else {
       try {
@@ -208,10 +208,22 @@
     return rel === work ? null : [rel, work];
   }
 
+  // Dependency manifests Dependabot / Renovate can update, by ecosystem.
+  const MANIFESTS = [
+    ['npm', /(^|\/)package\.json$/i], ['pip', /(^|\/)(requirements[^/]*\.txt|pyproject\.toml|Pipfile|setup\.py)$/i],
+    ['go', /(^|\/)go\.mod$/i], ['cargo', /(^|\/)Cargo\.toml$/i], ['bundler', /(^|\/)Gemfile$/i], ['composer', /(^|\/)composer\.json$/i],
+    ['maven', /(^|\/)pom\.xml$/i], ['gradle', /(^|\/)build\.gradle(\.kts)?$/i], ['nuget', /(^|\/)([^/]+\.(cs|fs|vb)proj|packages\.config)$/i],
+    ['pub', /(^|\/)pubspec\.yaml$/i], ['swift', /(^|\/)Package\.swift$/i], ['mix', /(^|\/)mix\.exs$/i],
+    ['docker', /(^|\/)Dockerfile[^/]*$/i], ['terraform', /\.tf$/i],
+  ];
+  const VENDORED = /(^|\/)(node_modules|vendor|dist|build|\.git)\//;
+
   /** What the default branch contains, for the health checks. */
   function filesOf(paths) {
     const has = (re) => paths.some((p) => re.test(p));
+    const own = paths.filter((p) => !VENDORED.test(p));
     return {
+      manifests: MANIFESTS.filter(([, re]) => own.some((p) => re.test(p))).map(([k]) => k),
       readme: has(/^readme(\.[a-z]+)?$/i), license: has(/^(licen[cs]e|copying)(\.[a-z]+)?$/i),
       workflows: paths.filter((p) => /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(p)).length,
       deps: has(/^\.github\/dependabot\.ya?ml$/i) || has(/^(\.github\/)?renovate\.json5?$/i) || has(/^\.renovaterc(\.json)?$/i),
@@ -221,7 +233,8 @@
 
   /**
    * Health checklist of one repository: each check is { id, label, ok (true / false / null = not read),
-   * detail, fix: { label, url } }.
+   * detail, fix: { label, url }, na }. A check that does not apply to the repository (nothing to update,
+   * nothing to build, archived) has ok: null and na: the reason, and must not count as missing.
    */
   function health(r, now) {
     const day = 24 * 60 * MIN;
@@ -234,17 +247,32 @@
     const oldPRs = prs.filter((i) => now - Date.parse(i.created_at) > 7 * day);
     const quiet = (r.issues || []).filter((i) => !i.pr && now - Date.parse(i.updated_at) > 30 * day);
     const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
-    return [
+    // Older cached data has no manifest list: judge those checks as before until the next scan.
+    const known = !!(f && f.manifests);
+    const code = known && f.manifests.length > 0;
+    const hasRuns = (r.runs || []).some((x) => x.event !== 'dynamic');
+    const arch = r.archived ? 'Archived: the repository is read-only.' : '';
+    const na = {
+      ci: arch || (known && !code && !f.workflows ? 'No dependency manifest or build setup, so nothing for CI to build or test.' : ''),
+      protected: arch,
+      deps: arch || (known && !code && !f.workflows ? 'No dependency manifest or workflow, so nothing to update.' : ''),
+      green: arch || (f && !f.workflows && !hasRuns ? 'No CI workflow to check.' : ''),
+      prs: arch, issues: arch,
+    };
+    const list = [
       { id: 'desc', label: 'Repository description', ok: !!r.description, detail: r.description ? '' : 'One sentence saying what the repository is for.', fix: { label: 'Add', url: gh } },
       { id: 'readme', label: 'README', ok: f ? f.readme : null, detail: f && !f.readme ? 'The repository’s home page: how to install and use it.' : '', fix: { label: 'Create', url: gh + '/new/' + r.default_branch + '?filename=README.md' } },
       { id: 'license', label: 'Licence', ok: !!r.license || (f ? f.license : null), detail: !r.license && f && !f.license ? 'Without a licence, nobody may legally reuse the code.' : '', fix: { label: 'Choose', url: gh + '/community/license/new?branch=' + r.default_branch } },
       { id: 'ci', label: 'CI set up', ok: f ? f.workflows > 0 : r.runs ? r.runs.some((x) => x.event !== 'dynamic') : null, detail: f && !f.workflows ? 'No GitHub Actions workflow tests each change.' : '', fix: { label: 'Set up', url: gh + '/actions/new' } },
       { id: 'protected', label: 'Branch ' + r.default_branch + ' protected', ok: typeof r.protected === 'boolean' ? r.protected : null, detail: r.protected === false ? 'Nothing stops a direct push or a merge with failing CI.' : '', fix: { label: 'Protect', url: gh + '/settings/branches' } },
-      { id: 'deps', label: 'Dependency updates', ok: f ? f.deps : null, detail: f && !f.deps ? 'No Dependabot or Renovate: known vulnerabilities stay.' : '', fix: { label: 'Enable', url: gh + '/new/' + r.default_branch + '?filename=.github/dependabot.yml' } },
+      { id: 'deps', label: 'Dependency updates', ok: f ? f.deps : null, detail: f && !f.deps ? 'No Dependabot or Renovate: known vulnerabilities stay' + (code ? ' (' + f.manifests.concat(f.workflows ? ['github-actions'] : []).join(', ') + ').' : '.') : '', fix: { label: 'Enable', url: gh + '/new/' + r.default_branch + '?filename=.github/dependabot.yml' } },
       { id: 'green', label: 'CI green', ok: r.runs ? !failing.length : null, detail: failing.length ? (oldFail.length ? 'Failing for more than 7 days: ' : 'Failing: ') + failing.map((x) => x.name + ' (' + x.branch + ')').join(', ') : '', fix: failing[0] ? { label: 'See the error', url: failing[0].url } : null },
       { id: 'prs', label: 'No PR left waiting', ok: r.issues ? !oldPRs.length : null, detail: oldPRs.length ? plural(oldPRs.length, 'PR') + ' open for more than 7 days' : '', fix: oldPRs[0] ? { label: 'Review', url: oldPRs[0].url } : null },
       { id: 'issues', label: 'No forgotten issue', ok: r.issues ? !quiet.length : null, detail: quiet.length ? plural(quiet.length, 'issue') + ' with no activity for 30 days' : '', fix: quiet[0] ? { label: 'See', url: gh + '/issues?q=is%3Aopen+sort%3Aupdated-asc' } : null },
     ];
+    // A set-up check already met stays met (e.g. Dependabot added anyway); only a missing one becomes
+    // "not needed". "CI green" with no CI at all is not a pass, so it always becomes "not needed".
+    return list.map((c) => (na[c.id] && (c.ok !== true || c.id === 'green') ? { ...c, ok: null, detail: '', fix: null, na: na[c.id] } : c));
   }
 
   /**

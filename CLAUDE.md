@@ -33,7 +33,7 @@ The user also keeps a copy of the app as a claude.ai artifact titled "My reposit
 
 - `core.js` and `monitor.js` attach `RepoScan` and `Monitor` to `globalThis`, so they run both in the browser and in Node (`scan.mjs` imports them). Keep them free of DOM code.
   - `core.js` (`RepoScan`): finds agents (`.claude/agents/*.md`, plugin `agents/*.md`) and skills (`SKILL.md`) in a repo tree and parses their YAML front matter.
-  - `monitor.js` (`Monitor`): normalises GitHub API data (`pickRepo`/`pickIssue`/`pickRun`), builds the per-repo detail (`repoDetail`), turns public events into timeline lines (`describeEvent`), and computes `alerts` ("To do now"), `health` checks, `threads` (the "By subject" grouping) and `releasePair` (main ← dev gap).
+  - `monitor.js` (`Monitor`): normalises GitHub API data (`pickRepo`/`pickIssue`/`pickRun`), builds the per-repo detail (`repoDetail`), turns public events into timeline lines (`describeEvent`), and computes `alerts` ("To do now"), `health` checks (a check that doesn't apply to a repo, e.g. dependency updates with no manifest, gets `ok: null` plus an `na` reason and is left out of the score, never reported as missing), `threads` (the "By subject" grouping) and `releasePair` (main ← dev gap).
   - Both take an injected `api` object (`api.json(path)`, `api.raw(path)`). The browser builds it in `makeApi` (`app.js`, `fetch` with ETags). `scan.mjs` builds it on `gh api`.
 - `snapshot.js` is generated, a single line setting `window.SNAPSHOT`. Don't edit it by hand.
 - `app.js` is one block-scoped script holding all UI state and rendering:

@@ -395,8 +395,8 @@
       const pct = hs.n ? Math.round((100 * hs.ok) / hs.n) : 0;
       return '<section class="hcard"><header><div><h2><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><small>' + (hs.bad.length ? plural(hs.bad.length, 'check') + ' to fix' : 'All in order') + '</small></div>' +
         '<div class="score ' + (hs.bad.length ? 'warn' : 'ok') + '" role="img" aria-label="' + hs.ok + ' checks out of ' + hs.n + '"><b>' + hs.ok + '</b>/' + hs.n + '<i style="--p:' + pct + '%"></i></div></header><ul class="checks-list">' +
-        checks.map((c) => '<li class="' + (c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'unk') + '"><span class="mark" aria-hidden="true">' + (c.ok === true ? '✓' : c.ok === false ? '✗' : '?') + '</span><div><b>' + esc(c.label) + '</b>' +
-          (c.ok === null ? '<small>Not read yet.</small>' : c.detail ? '<small>' + esc(c.detail) + '</small>' : '') + '</div>' +
+        checks.map((c) => '<li class="' + (c.na ? 'na' : c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'unk') + '"><span class="mark" aria-hidden="true">' + (c.na ? '–' : c.ok === true ? '✓' : c.ok === false ? '✗' : '?') + '</span><div><b>' + esc(c.label) + (c.na ? ' <span class="pill">Not needed</span>' : '') + '</b>' +
+          (c.na ? '<small>' + esc(c.na) + '</small>' : c.ok === null ? '<small>Not read yet.</small>' : c.detail ? '<small>' + esc(c.detail) + '</small>' : '') + '</div>' +
           (c.ok === false && c.fix ? '<a class="lnk" href="' + safeUrl(c.fix.url) + '" target="_blank" rel="noopener">' + esc(c.fix.label) + '</a>' : '') + '</li>').join('') + '</ul></section>';
     }).join('');
     $('health').innerHTML = cards || '<div class="empty">Nothing to fix in ' + (ui.repo ? 'this repository' : 'your repositories') + '.</div>';
