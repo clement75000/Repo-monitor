@@ -1,8 +1,8 @@
 // Offline shell: the app's own files are served network-first and cached, so a
 // new version shows on the next launch and the app still opens without network.
 // GitHub API calls are not touched (the page keeps its own cache).
-const CACHE = 'repos-v3';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'core.js', 'monitor.js', 'snapshot.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'repos-v4';
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'core.js', 'monitor.js', 'tasks.js', 'snapshot.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -55,11 +55,13 @@
     travaux: [['pr', 'Pull requests'], ['issue', 'Issues']],
     ci: [['all', 'Tous'], ['fail', 'En échec']],
     skills: [['all', 'Tous'], ['agent', 'Agents'], ['skill', 'Skills']],
+    taches: [],
   };
   function renderSeg() {
     const segs = SEGS[ui.tab];
     $('seg').innerHTML = segs.map(([k, l]) => '<button type="button" data-seg="' + k + '" aria-pressed="' + (ui.seg[ui.tab] === k) + '">' + esc(l) + '</button>').join('');
     $('q').hidden = ui.tab === 'ci';
+    document.querySelector('.filters').hidden = ui.tab === 'taches';
   }
 
   function renderHeader() {
@@ -202,7 +204,7 @@
     $('side').innerHTML = bad.length ? '<p><b>Non lus :</b> ' + bad.map((r) => esc(r.full_name) + ' (' + esc(r.error) + ')').join(', ') + '</p>' : '';
   }
 
-  const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills };
+  const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills, taches: () => window.Tasks && Tasks.show() };
   function render() {
     renderHeader(); renderSeg();
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== ui.tab; });
@@ -389,7 +391,7 @@
     let html = await get('index.html');
     // The copy inlines its scripts, which the page's CSP (script-src 'self') would block.
     html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\s*/, '');
-    for (const f of ['core.js', 'monitor.js', 'app.js']) {
+    for (const f of ['core.js', 'monitor.js', 'tasks.js', 'app.js']) {
       const code = (await get(f)).replace(/<\/script/gi, '<\\/script');
       html = html.replace('<script src="' + f + '"><\/script>', () => '<script>' + code + '<\/script>');
     }
