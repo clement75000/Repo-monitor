@@ -131,7 +131,7 @@
    * Scan one repository on the given branches.
    * api.json(path) -> parsed JSON (throws {status}); api.raw(path) -> text.
    */
-  async function scanRepo(api, owner, repo, branches) {
+  async function scanRepo(api, owner, repo, branches, onTree) {
     const items = [];
     const seen = new Map();
     for (const branch of branches) {
@@ -143,6 +143,7 @@
         throw e;
       }
       const paths = (tree.tree || []).filter((t) => t.type === 'blob').map((t) => t.path);
+      if (onTree) onTree(branch, paths);
       const shas = new Map((tree.tree || []).map((t) => [t.path, t.sha]));
       const { list, pluginRoots } = candidates(paths);
       const ctx = { owner, repo, branch, pluginRoots };

@@ -1,8 +1,8 @@
 // Offline shell (bump CACHE and V, and the ?v= in index.html, on each release): the app's own files are served network-first and cached, so a
 // new version shows on the next launch and the app still opens without network.
 // GitHub API calls are not touched (the page keeps its own cache).
-const CACHE = 'repos-v8';
-const V = '?v=8'; // keep in step with the ?v= in index.html
+const CACHE = 'repos-v9';
+const V = '?v=9'; // keep in step with the ?v= in index.html
 const SHELL = ['./', 'index.html', 'app.css' + V, 'app.js' + V, 'core.js' + V, 'monitor.js' + V, 'snapshot.js' + V, 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -30,7 +30,7 @@
   const settings = { owner: 'clement75000', branches: '', every: '15', token: '', forks: false, archived: false };
   try { Object.assign(settings, JSON.parse(store.get('rm.settings') || '{}')); } catch {}
   settings.token = store.get('rm.token') || '';
-  const ui = { tab: 'apercu', repo: '', q: '', seg: { activite: 'all', travaux: 'pr', ci: 'all', skills: 'all' } };
+  const ui = { tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid' };
   // "Nouveau depuis votre dernière visite": the data time the owner last looked at.
   const seenAt = store.get('rm.seen') || '';
   function markSeen() { if (state.scannedAt && state.scannedAt > (store.get('rm.seen') || '')) store.set('rm.seen', state.scannedAt); }
@@ -51,8 +51,8 @@
     for (const run of allRuns()) {
       if (run.event === 'dynamic') continue; // Dependabot / CodeQL housekeeping, not the project's CI
       const detail = Monitor.friendly(run.title);
-      if (run.status !== 'completed' && run.status) ev.push({ id: 'run' + run.id, kind: 'run', repo: run.repo, at: run.updated_at, text: 'CI « ' + run.name + ' » en cours sur ' + run.branch, detail, url: run.url, actor: run.actor, lamp: 'running' });
-      else ev.push({ id: 'run' + run.id, kind: 'run', repo: run.repo, at: run.updated_at, text: 'CI « ' + run.name + ' » ' + (run.conclusion === 'success' ? 'réussie' : run.conclusion === 'failure' ? 'en échec' : run.conclusion === 'cancelled' ? 'annulée' : run.conclusion || 'terminée') + ' sur ' + run.branch, detail, url: run.url, actor: run.actor, lamp: run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'bad' : 'warn' });
+      if (run.status !== 'completed' && run.status) ev.push({ id: 'run' + run.id, kind: 'run', repo: run.repo, branch: run.branch, at: run.updated_at, text: 'CI « ' + run.name + ' » en cours sur ' + run.branch, detail, url: run.url, actor: run.actor, lamp: 'running' });
+      else ev.push({ id: 'run' + run.id, kind: 'run', repo: run.repo, branch: run.branch, at: run.updated_at, text: 'CI « ' + run.name + ' » ' + (run.conclusion === 'success' ? 'réussie' : run.conclusion === 'failure' ? 'en échec' : run.conclusion === 'cancelled' ? 'annulée' : run.conclusion || 'terminée') + ' sur ' + run.branch, detail, url: run.url, actor: run.actor, lamp: run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'bad' : 'warn' });
     }
     return ev.map((e) => (e.detail ? { ...e, detail: Monitor.friendly(e.detail) } : e)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }
@@ -60,15 +60,16 @@
   // ---------- Rendering ----------
   const SEGS = {
     apercu: [],
-    activite: [['all', 'Tout'], ['push', 'Commits'], ['pr', 'PR'], ['issue', 'Issues'], ['run', 'CI'], ['other', 'Autres']],
+    activite: [['subject', 'Par sujet'], ['all', 'Tout'], ['push', 'Commits'], ['pr', 'PR'], ['issue', 'Issues'], ['run', 'CI'], ['other', 'Autres']],
     travaux: [['pr', 'Pull requests'], ['issue', 'Issues']],
     ci: [['all', 'Tous'], ['fail', 'En échec']],
     skills: [['all', 'Tous'], ['agent', 'Agents'], ['skill', 'Skills']],
+    sante: [['all', 'Tous les points'], ['bad', 'À corriger']],
   };
   function renderSeg() {
     const segs = SEGS[ui.tab];
     $('seg').innerHTML = segs.map(([k, l]) => '<button type="button" data-seg="' + k + '" aria-pressed="' + (ui.seg[ui.tab] === k) + '">' + esc(l) + '</button>').join('');
-    $('q').hidden = ui.tab === 'ci' || ui.tab === 'apercu';
+    $('q').hidden = ui.tab === 'ci' || ui.tab === 'apercu' || ui.tab === 'sante';
   }
 
   function renderHeader() {
@@ -114,6 +115,40 @@
       ' <a href="#activite">Voir</a></p>';
   }
 
+  const healthOf = (r) => Monitor.health(r, Date.now());
+  function healthScore(r) {
+    const h = healthOf(r).filter((c) => c.ok !== null);
+    return { ok: h.filter((c) => c.ok).length, n: h.length, bad: h.filter((c) => !c.ok) };
+  }
+  function ciCell(r, names) {
+    const g = (Monitor.ciByBranch(r, r.runs, extraBranches()) || []).find((x) => !x.pr && names.includes(x.branch));
+    if (!g) return '<td class="mute">—</td>';
+    const run = g.failing[0] || g.runs[0];
+    const txt = CI_MARK[g.state] + ' ' + (g.state === 'none' ? 'rien de récent' : CI_WORD[g.state]);
+    return '<td><' + (run ? 'a href="' + safeUrl(run.url) + '" target="_blank" rel="noopener"' : 'span') + ' class="cib ' + g.state + '">' + esc(txt) + '</' + (run ? 'a' : 'span') + '></td>';
+  }
+  function releaseText(rel) {
+    if (!rel) return '';
+    if (!rel.ahead) return rel.head + ' est à jour avec ' + rel.base;
+    return rel.head + ' a ' + plural(rel.ahead, 'commit') + ' d’avance sur ' + rel.base + (rel.prs.length ? ', dont ' + plural(rel.prs.length, 'PR fusionnée').replace('PR fusionnées', 'PR fusionnées') : '') + (rel.since ? ' depuis ' + ago(rel.since).replace(/^il y a /, '') : '');
+  }
+  function renderGrid(rs) {
+    const rows = rs.map((r) => {
+      if (r.ok === false && r.stars == null) return '<tr><th scope="row"><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></th><td colspan="7" class="mute">Pas encore lu : il le sera à la prochaine mise à jour en ligne.</td></tr>';
+      const prs = (r.issues || []).filter((i) => i.pr && !i.draft).length, iss = (r.issues || []).filter((i) => !i.pr).length;
+      const rel = r.release, hs = healthScore(r);
+      const relCell = !rel ? '<td class="mute">—</td>' : !rel.ahead ? '<td><span class="cib ok">à jour</span></td>'
+        : '<td><a class="cib ' + (rel.prs.length >= 3 ? 'due' : 'none') + '" href="' + safeUrl(rel.url) + '" target="_blank" rel="noopener" title="' + esc(releaseText(rel)) + '">+' + rel.ahead + ' commits' + (rel.prs.length ? ' · ' + rel.prs.length + ' PR' : '') + '</a></td>';
+      return '<tr><th scope="row"><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></th>' +
+        ciCell(r, ['main', 'master']) + ciCell(r, ['dev', 'develop']) +
+        '<td><button type="button" class="cnum' + (prs ? ' act' : '') + '" data-focus="' + esc(r.full_name) + '" data-go="travaux" data-seg-go="pr">' + prs + '</button></td>' +
+        '<td><button type="button" class="cnum" data-focus="' + esc(r.full_name) + '" data-go="travaux" data-seg-go="issue">' + iss + '</button></td>' + relCell +
+        '<td><button type="button" class="cib ' + (!hs.n ? 'none' : hs.bad.length ? 'warn' : 'ok') + '" data-focus="' + esc(r.full_name) + '" data-go="sante" title="' + esc(hs.bad.map((c) => c.label).join(', ') || 'Tout est en ordre') + '">' + (hs.n ? hs.ok + '/' + hs.n : '—') + '</button></td>' +
+        '<td class="mute num">' + esc(ago(r.pushed_at)) + '</td></tr>';
+    }).join('');
+    return '<div class="gridwrap"><table class="grid"><thead><tr><th scope="col">Dépôt</th><th scope="col">CI main</th><th scope="col">CI dev</th><th scope="col">PR à relire</th><th scope="col">Issues</th><th scope="col">dev → main</th><th scope="col">Santé</th><th scope="col" class="num">Dernier push</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
   function renderApercu() {
     const rs = repos().filter((r) => inRepo(r.full_name));
     const issues = rs.flatMap((r) => r.issues || []);
@@ -146,6 +181,9 @@
     const sorted = rs.slice().sort((a, b) => String(b.pushed_at).localeCompare(String(a.pushed_at)));
     const t0 = new Date(now); t0.setHours(0, 0, 0, 0);
     const dayLabel = (i) => new Date(t0.getTime() - (13 - i) * DAY).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    document.querySelectorAll('[data-layout]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layout === ui.layout)));
+    $('repos').className = ui.layout === 'grid' ? 'repos-grid' : 'repos';
+    if (ui.layout === 'grid') { $('repos').innerHTML = sorted.length ? renderGrid(sorted) : '<div class="empty">Aucun dépôt public suivi. Vérifiez le compte dans les réglages.</div>'; return; }
     $('repos').innerHTML = sorted.length ? sorted.map((r) => {
       if (r.ok === false && r.stars == null) return '<article class="repo slim"><div class="hd"><h3><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h3><span class="pill info">Pas encore lu</span></div><p>Il sera lu à la prochaine mise à jour en ligne.</p></article>';
       const strip = Monitor.activityStrip(ev, r.full_name, 14, now);
@@ -162,6 +200,7 @@
         (w === 'none' || w === 'unknown' ? '<span class="pill none">' + (w === 'none' ? 'Pas de CI' : 'CI non lue') + '</span>' : '') + '</div>' +
         (r.description ? '<p>' + esc(r.description) + '</p>' : '') +
         (w !== 'none' && w !== 'unknown' ? '<div class="cil" aria-label="CI par branche">' + ciLine(r) + '</div>' : '') +
+        (r.release && r.release.ahead ? '<p class="rel' + (r.release.prs.length >= 3 ? ' due' : '') + '"><a href="' + safeUrl(r.release.url) + '" target="_blank" rel="noopener">' + esc(releaseText(r.release)) + '</a>' + (r.release.prs.length >= 3 ? ' : une version est peut-être due.' : '') + '</p>' : '') +
         (next ? '<p class="next"><span class="lamp ' + next.level + '" aria-hidden="true"></span>Prochaine étape : <a href="' + safeUrl(next.url) + '" target="_blank" rel="noopener">' + esc(next.text.charAt(0).toLowerCase() + next.text.slice(1)) + '</a></p>' : '') +
         (strip.some((n) => n) ? '<div class="strip" role="img" aria-label="Activité des 14 derniers jours : ' + strip.reduce((x, y) => x + y, 0) + ' évènements">' + strip.map((n, i) => i < firstDay ? '<i class="na" style="height:6%" title="' + esc(dayLabel(i)) + ' : non lu"></i>' : '<i class="' + (n ? '' : 'z') + '" style="height:' + (n ? Math.max(12, (100 * n) / max) : 6) + '%" title="' + plural(n, 'évènement') + ' le ' + esc(dayLabel(i)) + '"></i>').join('') + '</div>' +
           '<div class="striplab"><span>' + (firstDay ? 'lu depuis le ' + esc(dayLabel(firstDay)) : 'il y a 14 j') + '</span><span>aujourd’hui</span></div>'
@@ -173,8 +212,33 @@
     }).join('') : '<div class="empty">Aucun dépôt public suivi. Vérifiez le compte dans les réglages.</div>';
   }
 
+  const KIND_LABEL = { issue: 'Issue', pr: 'PR', merge: 'Fusion', run: 'CI', push: 'Push', comment: 'Commentaire', branch: 'Branche', release: 'Version', star: 'Étoile', other: 'Autre' };
+  function renderSubjects() {
+    const evs = activity().filter((e) => inRepo(e.repo) && match(e.text, e.detail, e.repo, e.actor));
+    const { list, loose } = Monitor.threads(evs, allIssues());
+    if (!list.length) { $('feed').innerHTML = '<div class="empty">Aucun sujet récent' + (ui.q ? ' pour cette recherche' : '') + '. GitHub conserve les 90 derniers jours.</div>'; return; }
+    $('feed').innerHTML = '<p class="note">Chaque sujet regroupe une issue, la PR qui la corrige (reconnue au nom de sa branche, ex. fix/87-…), sa fusion et la CI qui a suivi. ' + plural(loose.length, 'évènement') + ' sans sujet restent dans « Tout ».</p><div class="threads">' +
+      list.slice(0, 40).map((t) => {
+        const n = (t.issue || t.pr);
+        const merged = t.events.some((e) => e.kind === 'merge');
+        const ciBad = t.events.find((e) => e.kind === 'run' && e.lamp === 'bad');
+        const status = t.open === 'issue' ? (!t.pr ? ['warn', 'Issue ouverte'] : merged ? ['ok', 'Corrigé sur ' + ((t.events.find((e) => e.kind === 'merge' && / → /.test(e.detail || '')) || {}).detail || ' → dev').split(' → ')[1] + ', issue ouverte'] : ['act', 'Correctif proposé'])
+          : t.open === 'pr' ? ['act', 'PR à relire'] : merged ? ['ok', 'Fusionné'] : t.events.some((e) => / fermée$/.test(e.text)) ? ['none', 'Fermé'] : ['none', 'En cours'];
+        const isNew = seenAt && t.at > seenAt;
+        const steps = t.events.slice(0, 6).map((e) => '<li><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a><time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(ago(e.at)) + '</time></li>').join('');
+        const more = t.events.length > 6 ? '<li class="more-ev">+ ' + plural(t.events.length - 6, 'évènement plus ancien').replace('évènement plus anciens', 'évènements plus anciens') + '</li>' : '';
+        const route = (t.events.find((e) => (e.kind === 'pr' || e.kind === 'merge') && / → /.test(e.detail || '')) || {}).detail;
+        const title = t.title ? t.title.replace(/^\[In-app report\]\s*/, '') : t.pr ? 'PR #' + t.pr + (route ? ' : ' + route : '') : 'Sujet #' + n;
+        return '<article class="thread' + (isNew ? ' new' : '') + '"><div class="hd"><div><small>' + esc(t.repo.split('/')[1]) + ' · ' + (t.issue ? 'issue #' + t.issue : '') + (t.issue && t.pr ? ' → ' : '') + (t.pr ? 'PR #' + t.pr : '') + '</small><h3>' + (isNew ? '<span class="newtag">Nouveau</span>' : '') + esc(title) + '</h3></div>' +
+          '<span class="pill ' + status[0] + '">' + esc(status[1]) + '</span></div>' +
+          (ciBad ? '<p class="warnline"><span class="lamp bad" aria-hidden="true"></span>' + esc(ciBad.text) + '</p>' : '') +
+          '<ol class="steps">' + steps + more + '</ol></article>';
+      }).join('') + '</div>';
+  }
+
   function renderActivite() {
     const seg = ui.seg.activite;
+    if (seg === 'subject') { renderSubjects(); return; }
     const OTHER = ['branch', 'release', 'star', 'comment', 'other'];
     const list = activity().filter((e) => inRepo(e.repo) && (seg === 'all' ? e.kind !== 'branch' : seg === 'other' ? OTHER.includes(e.kind) : e.kind === seg || (seg === 'pr' && e.kind === 'merge')) && match(e.text, e.detail, e.repo, e.actor));
     if (!list.length) { $('feed').innerHTML = '<div class="empty">Aucune activité publique récente' + (ui.q || seg !== 'all' ? ' pour ces filtres' : '') + '. GitHub conserve les 90 derniers jours.</div>'; return; }
@@ -251,6 +315,24 @@
     }).join('');
   }
 
+  function renderSante() {
+    const onlyBad = ui.seg.sante === 'bad';
+    const rs = repos().filter((r) => inRepo(r.full_name) && !(r.ok === false && r.stars == null));
+    if (!rs.length) { $('health').innerHTML = '<div class="empty">Aucun dépôt lu.</div>'; return; }
+    const cards = rs.map((r) => {
+      const hs = healthScore(r);
+      const checks = healthOf(r).filter((c) => !onlyBad || c.ok === false);
+      if (onlyBad && !checks.length) return '';
+      const pct = hs.n ? Math.round((100 * hs.ok) / hs.n) : 0;
+      return '<section class="hcard"><header><div><h2><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><small>' + (hs.bad.length ? plural(hs.bad.length, 'point') + ' à corriger' : 'Tout est en ordre') + '</small></div>' +
+        '<div class="score ' + (hs.bad.length ? 'warn' : 'ok') + '" role="img" aria-label="' + hs.ok + ' points sur ' + hs.n + '"><b>' + hs.ok + '</b>/' + hs.n + '<i style="--p:' + pct + '%"></i></div></header><ul class="checks-list">' +
+        checks.map((c) => '<li class="' + (c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'unk') + '"><span class="mark" aria-hidden="true">' + (c.ok === true ? '✓' : c.ok === false ? '✗' : '?') + '</span><div><b>' + esc(c.label) + '</b>' +
+          (c.ok === null ? '<small>Pas encore lu.</small>' : c.detail ? '<small>' + esc(c.detail) + '</small>' : '') + '</div>' +
+          (c.ok === false && c.fix ? '<a class="lnk" href="' + safeUrl(c.fix.url) + '" target="_blank" rel="noopener">' + esc(c.fix.label) + '</a>' : '') + '</li>').join('') + '</ul></section>';
+    }).join('');
+    $('health').innerHTML = cards || '<div class="empty">Rien à corriger dans ' + (ui.repo ? 'ce dépôt' : 'vos dépôts') + '.</div>';
+  }
+
   function highlight(text) {
     const t = esc(text);
     if (!ui.q) return t;
@@ -286,8 +368,8 @@
     $('side').innerHTML = bad.length ? '<p><b>Non lus :</b> ' + bad.map((r) => esc(r.full_name) + ' (' + esc(r.error) + ')').join(', ') + '</p>' : '';
   }
 
-  const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills };
-  const TITLES = { apercu: 'Aperçu', activite: 'Activité', travaux: 'PR et issues', ci: 'Intégration continue', skills: 'Agents et skills' };
+  const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills, sante: renderSante };
+  const TITLES = { apercu: 'Aperçu', activite: 'Activité', travaux: 'PR et issues', ci: 'Intégration continue', skills: 'Agents et skills', sante: 'Santé des dépôts' };
   function renderCounts() {
     const all = repos();
     const set = (k, n, cls) => { const el = document.querySelector('[data-count="' + k + '"]'); if (!el) return; el.hidden = !n; el.textContent = n; el.className = 'count ' + (cls || ''); };
@@ -295,6 +377,7 @@
     set('apercu', t.length, t.some((a) => a.level === 'bad') ? 'bad' : t.some((a) => a.level === 'warn') ? 'warn' : 'act');
     set('travaux', all.flatMap((r) => r.issues || []).filter((i) => i.pr && !i.draft).length, 'act');
     set('ci', all.filter((r) => worstCi(r) === 'fail').length, 'bad');
+    set('sante', all.filter((r) => !(r.ok === false && r.stars == null)).reduce((n, r) => n + healthScore(r).bad.length, 0), 'warn');
   }
   function render() {
     renderHeader(); renderSeg(); renderCounts();
@@ -320,6 +403,8 @@
   $('seg').addEventListener('click', (e) => { const b = e.target.closest('[data-seg]'); if (!b) return; ui.seg[ui.tab] = b.dataset.seg; render(); });
   document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !$('q').hidden) { e.preventDefault(); $('q').focus(); } });
   document.querySelector('main').addEventListener('click', (e) => {
+    const lay = e.target.closest('[data-layout]');
+    if (lay) { ui.layout = lay.dataset.layout; store.set('rm.layout', ui.layout); renderApercu(); return; }
     const k = e.target.closest('[data-seg-go]');
     if (k) ui.seg.travaux = k.dataset.segGo;
     const f = e.target.closest('[data-focus]');
@@ -347,6 +432,7 @@
     $('forks').checked = settings.forks; $('archived').checked = settings.archived;
   }
   $('openCfg').addEventListener('click', () => { fillSettings(); $('cfg').showModal(); });
+  $('openCfg2').addEventListener('click', () => { fillSettings(); $('cfg').showModal(); });
   $('cfg').addEventListener('close', () => {
     if ($('cfg').returnValue !== 'save') return;
     const ownerChanged = $('owner').value.trim().toLowerCase() !== String(settings.owner).toLowerCase();

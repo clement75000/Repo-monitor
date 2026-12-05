@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=8">
+<link rel="stylesheet" href="app.css?v=9">
 </head>
 <body>
 <div class="shell">
@@ -31,13 +31,16 @@
       <a href="#travaux" data-tab="travaux"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg><span class="long">PR et issues</span><span class="short">PR</span><span class="count" data-count="travaux" hidden></span></a>
       <a href="#ci" data-tab="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>CI<span class="count" data-count="ci" hidden></span></a>
       <a href="#skills" data-tab="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M7 7V5h10v2M8 12h8M8 15h5"/></svg><span class="long">Agents et skills</span><span class="short">Skills</span></a>
-  </div></nav>
+      <a href="#sante" data-tab="sante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1.5-2.5 2 4L15 12h1"/></svg>Santé<span class="count" data-count="sante" hidden></span></a>
+  </div>
+    <button type="button" class="navbtn" id="openCfg" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Réglages</span></button>
+  </nav>
   <div class="railfoot">
     <p class="meta" id="meta">Chargement…</p>
     <div class="topbtns">
+      <button type="button" class="phone-only" id="openCfg2" aria-haspopup="dialog" aria-label="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
       <button type="button" class="go" id="go" disabled hidden>Mettre à jour</button>
       <button type="button" id="stop" hidden>Arrêter</button>
-      <button type="button" id="openCfg" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Réglages</button>
     </div>
   </div>
 </aside>
@@ -67,12 +70,13 @@
     <div id="since"></div>
     <h2 class="sec">À faire maintenant</h2>
     <ul class="alerts" id="alerts"></ul>
-    <h2 class="sec">Dépôts</h2>
+    <div class="sechead"><h2 class="sec">Dépôts</h2><div class="seg small" role="group" aria-label="Affichage des dépôts"><button type="button" data-layout="grid" aria-pressed="true">Grille</button><button type="button" data-layout="cards" aria-pressed="false">Cartes</button></div></div>
     <div class="repos" id="repos"></div>
   </section>
   <section data-view="activite" aria-label="Activité" hidden><div id="feed"></div></section>
   <section data-view="travaux" aria-label="PR et issues" hidden><div id="work"></div></section>
   <section data-view="ci" aria-label="CI" hidden><div id="cilist"></div></section>
+  <section data-view="sante" aria-label="Santé des dépôts" hidden><div id="health"></div></section>
   <section data-view="skills" aria-label="Agents et skills" hidden>
     <div class="row end"><button type="button" id="cpMd">Copier en Markdown</button><button type="button" id="cpJson">Copier en JSON</button></div>
     <div id="cat"></div>
@@ -102,9 +106,9 @@
   </form>
 </dialog>
 
-<script src="core.js?v=8"></script>
-<script src="monitor.js?v=8"></script>
-<script src="snapshot.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="core.js?v=9"></script>
+<script src="monitor.js?v=9"></script>
+<script src="snapshot.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

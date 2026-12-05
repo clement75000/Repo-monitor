@@ -196,11 +196,70 @@ dialog::backdrop{background:rgb(8 14 24/.55);backdrop-filter:blur(2px)}
 .checks label{display:flex!important;align-items:center;gap:8px;font-weight:400!important;min-height:40px}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
 
+/* ---------- Settings in the side menu ---------- */
+.navbtn{width:100%;justify-content:flex-start;gap:10px;margin-top:10px;padding:0 10px;min-height:40px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--mute);font-weight:500;font-size:15px}
+.navbtn:hover{color:var(--ink);background:var(--line2);border-radius:var(--r-s)}
+.navbtn svg{width:20px;height:20px}
+.phone-only{display:none!important}
+
+/* ---------- Repo grid ---------- */
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 10px}.sechead .sec{margin:0}
+.seg.small button{min-height:30px;font-size:13px}
+.gridwrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.grid{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}
+.grid th,.grid td{padding:10px 12px;text-align:left;border-top:1px solid var(--line2);vertical-align:middle}
+.grid thead th{border-top:0;font-size:12px;font-weight:600;color:var(--mute);background:var(--raised)}
+.grid tbody th{font:700 14px var(--disp);position:sticky;left:0;background:var(--card);z-index:1}
+.grid tbody th a{text-decoration:none}.grid tbody th a:hover{color:var(--acc)}
+.grid tbody tr:hover td,.grid tbody tr:hover th{background:var(--raised)}
+.grid .num{text-align:right}
+.mute{color:var(--mute)}
+.cnum{min-height:28px;min-width:36px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:transparent;font:700 13px var(--disp);color:var(--mute)}
+.cnum.act{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+button.cib{border:0;min-height:0;cursor:pointer}
+.cib.due{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
+.rel{font-size:13px!important}.rel a{color:var(--ink);text-decoration:none;font-weight:500}.rel a:hover{color:var(--acc)}
+.rel.due{color:var(--acc)!important}.rel.due a{color:var(--acc)}
+
+/* ---------- Activity by subject ---------- */
+.threads{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px}
+.thread{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
+.thread.new{border-color:color-mix(in srgb,var(--acc) 50%,var(--line))}
+.thread .hd{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
+.thread small{color:var(--mute);font-size:12px}
+.thread h3{font:600 15px/1.35 Inter,sans-serif;letter-spacing:0;margin-top:2px}
+.warnline{margin:0;font-size:13px;color:var(--bad);display:flex;gap:8px;align-items:center}
+.steps{list-style:none;margin:0;padding:0 0 0 4px;border-left:2px solid var(--line2);display:grid;gap:6px}
+.steps li{display:grid;grid-template-columns:9px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px;margin-left:-8px}
+.steps a{text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.steps a:hover{color:var(--acc)}
+.steps time{color:var(--mute);font-size:12px;white-space:nowrap}
+.steps .more-ev{display:block;color:var(--mute);font-size:12px;margin-left:12px}
+
+/* ---------- Health ---------- */
+#health{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:12px;align-items:start}
+.hcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);overflow:hidden}
+.hcard header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line2)}
+.hcard h2 a{text-decoration:none}.hcard h2 a:hover{color:var(--acc)}
+.hcard header small{color:var(--mute);font-size:13px}
+.score{position:relative;font:400 13px var(--disp);color:var(--mute);text-align:right;min-width:64px}
+.score b{font:700 26px/1 var(--disp);color:var(--ok)}.score.warn b{color:var(--warn)}
+.score i{display:block;height:4px;border-radius:2px;margin-top:6px;background:linear-gradient(90deg,currentColor var(--p),var(--line) var(--p))}
+.score.ok i{color:var(--ok)}.score.warn i{color:var(--warn)}
+.checks-list{list-style:none;margin:0;padding:4px 0}
+.checks-list li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 16px}
+.checks-list b{display:block;font-weight:500;font-size:14px}
+.checks-list small{display:block;color:var(--mute);font-size:13px}
+.mark{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 12px var(--disp);background:var(--line2);color:var(--mute)}
+.checks-list li.ok .mark{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.checks-list li.bad .mark{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.checks-list li.bad b{font-weight:600}
+
 /* ---------- Medium screens: narrower rail ---------- */
 @media(max-width:1100px){.shell{grid-template-columns:208px minmax(0,1fr)}.wrap{padding-left:22px;padding-right:22px}}
+@media(max-width:860px){.shell{grid-template-columns:184px minmax(0,1fr)}.rail{padding:16px 10px}.wrap{padding-left:16px;padding-right:16px}.pagerow h1{width:100%}.filters{justify-content:flex-start}.kpi{grid-template-columns:1fr}.kpi b{grid-row:auto;margin-bottom:4px}}
 
 /* ---------- Phones and small tablets: top bar + bottom tab bar ---------- */
-@media(max-width:820px){
+@media(max-width:600px){
   .shell{display:block}
   .rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:calc(12px + env(safe-area-inset-top)*var(--st,0)) 16px 10px;padding-top:max(12px,env(safe-area-inset-top));border-right:0;border-bottom:1px solid var(--line)}
   .brand{padding:0;flex:1}
@@ -236,5 +295,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
   .runs tr.grp{display:block;padding:12px 12px 2px}.runs tr.grp th{display:block;padding:0;border:0}
   .row.end{display:none}
   .banner{font-size:13px}
+  .navbtn{display:none}
+  .seg.small{width:auto}.seg.small button{flex:none}
+  .phone-only{display:inline-flex!important}
+  .tabs a{font-size:10px}
+  .grid th,.grid td{padding:9px 10px}
 }
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}.lamp.running{animation:none}.more summary::before{transition:none}}

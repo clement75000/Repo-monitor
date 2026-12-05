@@ -78,7 +78,7 @@
         const act = merged ? 'fusionnée' : ACTIONS[p.action] || p.action;
         const n = pr.number || p.number;
         const head = pr.head && pr.head.ref, into = pr.base && pr.base.ref;
-        return { ...base, kind: merged ? 'merge' : 'pr', number: n, text: 'PR #' + n + ' ' + act + (p.action === 'labeled' && p.label ? ' « ' + p.label.name + ' »' : ''),
+        return { ...base, kind: merged ? 'merge' : 'pr', number: n, branch: head || undefined, text: 'PR #' + n + ' ' + act + (p.action === 'labeled' && p.label ? ' « ' + p.label.name + ' »' : ''),
           detail: pr.title || (head ? head + (into ? ' → ' + into : '') : ''), url: pr.html_url || 'https://github.com/' + repo + '/pull/' + n };
       }
       case 'PullRequestReviewEvent': {
@@ -130,10 +130,13 @@
 
     // Agents and skills only change with a push (or a change of branches to read).
     const branchKey = branches.join(',');
-    if (pushedSame && prev.items && prev.branchKey === branchKey) out.items = prev.items;
-    else if (repo.size === 0) out.items = [];
+    if (pushedSame && prev.items && prev.branchKey === branchKey && prev.files) { out.items = prev.items; out.files = prev.files; }
+    else if (repo.size === 0) { out.items = []; out.files = filesOf([]); }
     else {
-      try { out.items = await root.RepoScan.scanRepo(api, repo.owner, repo.name, branches); out.fetched.items = now; }
+      try {
+        out.items = await root.RepoScan.scanRepo(api, repo.owner, repo.name, branches, (b, paths) => { if (b === repo.default_branch) out.files = filesOf(paths); });
+        out.fetched.items = now;
+      }
       catch (e) { if (e.fatal) throw e; out.items = (prev && prev.items) || []; out.errors.push('agents et skills : ' + e.message); }
     }
     out.branchKey = branchKey;
@@ -165,8 +168,140 @@
       }
     }
     out.ci = ciState(repo, out.runs);
+
+    // Is the default branch protected? Settings don't move pushed_at, so re-read once a day.
+    if (prev && typeof prev.protected === 'boolean' && now - (prev.fetched.protection || 0) < 24 * 60 * MIN) out.protected = prev.protected;
+    else if (repo.size === 0) out.protected = null;
+    else {
+      try { out.protected = !!(await api.json(base + '/branches/' + enc(repo.default_branch))).protected; out.fetched.protection = now; }
+      catch (e) { if (e.fatal) throw e; out.protected = prev && typeof prev.protected === 'boolean' ? prev.protected : null; }
+    }
+
+    // How far the work branch is ahead of the release branch (dev vs main): only changes with a push.
+    const pair = releasePair(repo.default_branch, out.runs, opts.branches);
+    if (!pair) out.release = null;
+    else if (pushedSame && prev.release !== undefined && prev.releaseKey === pair.join('...')) out.release = prev.release;
+    else {
+      try {
+        const c = await api.json(base + '/compare/' + enc(pair[0]) + '...' + enc(pair[1]));
+        const prs = [];
+        for (const m of c.commits || []) {
+          const first = String((m.commit && m.commit.message) || '').split('\n')[0];
+          const n = (first.match(/^Merge pull request #(\d+)/) || first.match(/\(#(\d+)\)\s*$/) || [])[1];
+          if (n && !prs.includes(Number(n))) prs.push(Number(n));
+        }
+        const oldest = (c.commits || [])[0];
+        out.release = { base: pair[0], head: pair[1], ahead: c.ahead_by || 0, behind: c.behind_by || 0, prs, url: c.html_url || 'https://github.com/' + repo.full_name + '/compare/' + pair[0] + '...' + pair[1],
+          since: oldest && oldest.commit && oldest.commit.committer ? oldest.commit.committer.date : null };
+      } catch (e) { if (e.fatal) throw e; out.release = e.status === 404 ? null : (prev && prev.release) || null; }
+    }
+    out.releaseKey = pair ? pair.join('...') : '';
     return out;
   }
+
+  /** Release branch and work branch to compare, or null: main ← dev when the repo uses both. */
+  function releasePair(def, runs, extra) {
+    const seen = new Set([...(runs || []).map((r) => r.branch), ...(extra || [])]);
+    const work = ['dev', 'develop'].find((b) => b === def || seen.has(b));
+    if (!work) return null;
+    const rel = ['main', 'master'].find((b) => b !== work && (b === def || seen.has(b))) || (def !== work ? def : 'main');
+    return rel === work ? null : [rel, work];
+  }
+
+  /** What the default branch contains, for the health checks. */
+  function filesOf(paths) {
+    const has = (re) => paths.some((p) => re.test(p));
+    return {
+      readme: has(/^readme(\.[a-z]+)?$/i), license: has(/^(licen[cs]e|copying)(\.[a-z]+)?$/i),
+      workflows: paths.filter((p) => /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(p)).length,
+      deps: has(/^\.github\/dependabot\.ya?ml$/i) || has(/^(\.github\/)?renovate\.json5?$/i) || has(/^\.renovaterc(\.json)?$/i),
+      contributing: has(/^(\.github\/)?contributing(\.[a-z]+)?$/i), gitignore: has(/^\.gitignore$/),
+    };
+  }
+
+  /**
+   * Health checklist of one repository: each check is { id, label, ok (true / false / null = not read),
+   * detail, fix: { label, url } }.
+   */
+  function health(r, now) {
+    const day = 24 * 60 * MIN;
+    const f = r.files || null;
+    const gh = 'https://github.com/' + r.full_name;
+    const groups = (ciByBranch(r, r.runs) || []).filter((g) => !g.pr);
+    const failing = groups.flatMap((g) => g.failing);
+    const oldFail = failing.filter((x) => now - Date.parse(x.updated_at) > 7 * day);
+    const prs = (r.issues || []).filter((i) => i.pr && !i.draft);
+    const oldPRs = prs.filter((i) => now - Date.parse(i.created_at) > 7 * day);
+    const quiet = (r.issues || []).filter((i) => !i.pr && now - Date.parse(i.updated_at) > 30 * day);
+    const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
+    return [
+      { id: 'desc', label: 'Description du dépôt', ok: !!r.description, detail: r.description ? '' : 'Une phrase qui dit à quoi sert le dépôt.', fix: { label: 'Ajouter', url: gh } },
+      { id: 'readme', label: 'README', ok: f ? f.readme : null, detail: f && !f.readme ? 'Page d’accueil du dépôt : installation, utilisation.' : '', fix: { label: 'Créer', url: gh + '/new/' + r.default_branch + '?filename=README.md' } },
+      { id: 'license', label: 'Licence', ok: !!r.license || (f ? f.license : null), detail: !r.license && f && !f.license ? 'Sans licence, personne n’a le droit de réutiliser le code.' : '', fix: { label: 'Choisir', url: gh + '/community/license/new?branch=' + r.default_branch } },
+      { id: 'ci', label: 'CI configurée', ok: f ? f.workflows > 0 : r.runs ? r.runs.some((x) => x.event !== 'dynamic') : null, detail: f && !f.workflows ? 'Aucun workflow GitHub Actions pour tester chaque changement.' : '', fix: { label: 'Configurer', url: gh + '/actions/new' } },
+      { id: 'protected', label: 'Branche ' + r.default_branch + ' protégée', ok: typeof r.protected === 'boolean' ? r.protected : null, detail: r.protected === false ? 'Rien n’empêche un push direct ou une fusion avec la CI en échec.' : '', fix: { label: 'Protéger', url: gh + '/settings/branches' } },
+      { id: 'deps', label: 'Mises à jour des dépendances', ok: f ? f.deps : null, detail: f && !f.deps ? 'Pas de Dependabot ni Renovate : les failles connues restent.' : '', fix: { label: 'Activer', url: gh + '/new/' + r.default_branch + '?filename=.github/dependabot.yml' } },
+      { id: 'green', label: 'CI au vert', ok: r.runs ? !failing.length : null, detail: failing.length ? (oldFail.length ? 'En échec depuis plus de 7 jours : ' : 'En échec : ') + failing.map((x) => x.name + ' (' + x.branch + ')').join(', ') : '', fix: failing[0] ? { label: 'Voir l’erreur', url: failing[0].url } : null },
+      { id: 'prs', label: 'Aucune PR qui attend', ok: r.issues ? !oldPRs.length : null, detail: oldPRs.length ? plural(oldPRs.length, 'PR') + ' ouverte' + (oldPRs.length > 1 ? 's' : '') + ' depuis plus de 7 jours' : '', fix: oldPRs[0] ? { label: 'Relire', url: oldPRs[0].url } : null },
+      { id: 'issues', label: 'Aucune issue oubliée', ok: r.issues ? !quiet.length : null, detail: quiet.length ? plural(quiet.length, 'issue') + ' sans activité depuis 30 jours' : '', fix: quiet[0] ? { label: 'Voir', url: gh + '/issues?q=is%3Aopen+sort%3Aupdated-asc' } : null },
+    ];
+  }
+
+  /**
+   * Group activity by work item: an issue, the PR that fixes it (found from its branch name,
+   * e.g. fix/87-…), the merge and the CI runs that followed. Returns
+   * [{ key, repo, issue, pr, title, events (newest first), at }] newest first, plus loose events.
+   */
+  function threads(events, issues) {
+    const branchIssue = (b) => { const m = String(b || '').match(/(?:^|\/)(\d+)(?:[-_]|$)/); return m ? Number(m[1]) : null; };
+    const branchOf = (e) => e.branch || (String(e.detail || '').match(/^(\S+) → \S+$/) || [])[1] || (String(e.text || '').match(/^Push sur (\S+)/) || [])[1] || null;
+    const prKey = new Map(), branchKey = new Map();
+    const key = (repo, n) => repo + '#' + n;
+    // First pass: PRs tell which issue (if any) they belong to.
+    for (const e of events) {
+      if ((e.kind === 'pr' || e.kind === 'merge') && e.number) {
+        const b = branchOf(e), i = branchIssue(b);
+        const k = key(e.repo, i || e.number);
+        prKey.set(key(e.repo, e.number), { k, issue: i, pr: e.number });
+        if (b) branchKey.set(e.repo + '@' + b, k);
+      }
+    }
+    const map = new Map(), loose = [];
+    const titles = new Map((issues || []).map((i) => [key(i.repo, i.number), i]));
+    const add = (k, e, extra) => {
+      if (!map.has(k)) map.set(k, { key: k, repo: e.repo, issue: null, pr: null, events: [], at: e.at });
+      const t = map.get(k);
+      t.events.push(e);
+      if (String(e.at) > String(t.at)) t.at = e.at;
+      if (extra) { if (extra.issue && !t.issue) t.issue = extra.issue; if (extra.pr && !t.pr) t.pr = extra.pr; }
+    };
+    for (const e of events) {
+      let k = null, extra = null;
+      const num = e.number || Number((String(e.text).match(/#(\d+)/) || [])[1]) || null;
+      if (e.kind === 'issue' && num) { k = key(e.repo, num); extra = { issue: num }; }
+      else if ((e.kind === 'pr' || e.kind === 'merge') && num) { const p = prKey.get(key(e.repo, num)); k = p.k; extra = p; }
+      else if (e.kind === 'comment' && num) { const p = prKey.get(key(e.repo, num)); k = p ? p.k : key(e.repo, num); }
+      else if (e.kind === 'run') {
+        const m = String(e.detail || '').match(/^Fusion de la PR #(\d+)/);
+        if (m) { const p = prKey.get(key(e.repo, Number(m[1]))); k = p ? p.k : key(e.repo, Number(m[1])); extra = p || { pr: Number(m[1]) }; }
+        else { const b = e.branch; k = branchKey.get(e.repo + '@' + b) || (branchIssue(b) ? key(e.repo, branchIssue(b)) : null); }
+      } else if (e.kind === 'push' || e.kind === 'branch') {
+        const b = branchOf(e) || (String(e.text).match(/^Branche (\S+) (créée|supprimée)/) || [])[1];
+        k = (b && (branchKey.get(e.repo + '@' + b) || (branchIssue(b) ? key(e.repo, branchIssue(b)) : null))) || null;
+      }
+      if (k) add(k, e, extra); else loose.push(e);
+    }
+    const list = [...map.values()].map((t) => {
+      const n = Number(t.key.split('#')[1]);
+      const known = titles.get(t.key);
+      const titled = t.events.find((e) => (e.kind === 'issue' || e.kind === 'pr' || e.kind === 'merge') && e.detail && !/ → /.test(e.detail));
+      if (!t.issue && !t.pr) { if (t.events.some((e) => e.kind === 'issue')) t.issue = n; else t.pr = n; }
+      return { ...t, title: (known && known.title) || (titled && titled.detail) || '', open: known ? (known.pr ? 'pr' : 'issue') : null };
+    }).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return { list, loose };
+  }
+
+
 
   const BAD = ['failure', 'timed_out', 'startup_failure'];
   const isPR = (r) => r.event === 'pull_request' || r.event === 'pull_request_target';
@@ -236,6 +371,7 @@
           list.push({ level: 'info', repo: r.full_name, kind: 'issue', number: i.number, text: 'Nouvelle issue #' + i.number, action: 'Ouvrir', url: i.url, at: i.created_at, detail: i.title });
         }
       }
+      if (r.release && r.release.prs.length >= 3) list.push({ level: 'info', repo: r.full_name, kind: 'release', text: 'Une version est peut-être due', action: 'Comparer', url: r.release.url, at: r.release.since, detail: r.release.head + ' a ' + r.release.prs.length + ' PR fusionnées de plus que ' + r.release.base });
       if (!r.archived && r.pushed_at && now - Date.parse(r.pushed_at) > 90 * day) list.push({ level: 'info', repo: r.full_name, text: 'Aucun push depuis ' + days(r.pushed_at) + ' jours', url: r.url, at: r.pushed_at });
       if (r.errors && r.errors.length) list.push({ level: 'info', repo: r.full_name, text: 'Lecture partielle : ' + r.errors.join(' ; '), url: r.url });
     }
@@ -261,5 +397,5 @@
     return out;
   }
 
-  root.Monitor = { pickRepo, repoDetail, describeEvent, ciState, ciByBranch, alerts, friendly, activityStrip };
+  root.Monitor = { pickRepo, repoDetail, describeEvent, ciState, ciByBranch, alerts, friendly, activityStrip, health, threads, releasePair };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
