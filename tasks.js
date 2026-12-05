@@ -6,6 +6,7 @@ window.Tasks = (() => {
     { id: 'trig_018aZ5FP73nYknfTQe7gZz3u', fallback: 'Remote Cockpit daily issue processing' },
     { id: 'trig_01ARKt5JtuWG9pNg1TUX89oM', fallback: 'Remote Cockpit daily issue report' },
   ];
+  const REFRESH_NAME = 'Repo monitor refresh';
   const MODELS = [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']];
   const DAYS = [['*', 'Tous les jours'], ['1-5', 'Du lundi au vendredi'], ['0,6', 'Le week-end']];
   const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -202,7 +203,12 @@ window.Tasks = (() => {
     }
     let body = '';
     if (pageError) body += '<div class="tk-err" role="alert">' + esc(errText(pageError, false)) + '</div>';
-    if (list) body += '<div class="repos">' + TASKS.map(card).join('') + '</div>';
+    if (list) {
+      const defs = TASKS.slice();
+      const r = list.find((x) => x.name === REFRESH_NAME);
+      if (r && !defs.some((x) => x.id === r.id)) defs.push({ id: r.id, fallback: REFRESH_NAME });
+      body += '<div class="repos">' + defs.map(card).join('') + '</div>';
+    }
     else if (!pageError) body += '<div class="empty">' + (mcpReady ? 'Lecture de vos tâches…' : 'Connexion à Claude…') + '</div>';
     root.innerHTML = head + body;
     // Prompts are set as text, never as markup.
@@ -288,5 +294,24 @@ window.Tasks = (() => {
       if (Date.now() - fetchedAt > 120000 && !Object.values(busy).some(Boolean)) load(); else render();
     }, 30000);
   }
-  return { show };
+  // "Rafraîchir via Claude": runs the refresh task, which republishes snapshot.js.
+  async function initRefresh(btn, setStatus) {
+    const m = await getMcp();
+    if (!m || !btn) return;
+    btn.hidden = false;
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      setStatus('Recherche de la tâche de relevé…');
+      try {
+        const p = unwrap(await m.callTool(SERVER, 'list_triggers', { limit: 100 }, { cache: false }));
+        const data = Array.isArray(p) ? p : (p && p.data) || [];
+        const t = data.find((x) => x && x.name === REFRESH_NAME && validId(x.id));
+        if (!t) { setStatus('Tâche « ' + REFRESH_NAME + ' » introuvable dans votre compte.', true); btn.disabled = false; return; }
+        await m.callTool(SERVER, 'fire_trigger', { trigger_id: t.id }, { cache: false });
+        setStatus('Relevé lancé : les nouvelles données arrivent dans 2 à 5 minutes et la page se recharge d’elle-même.');
+        setTimeout(() => { btn.disabled = false; }, 120000);
+      } catch (e) { setStatus(errText(e, true), true); btn.disabled = false; }
+    });
+  }
+  return { show, initRefresh };
 })();

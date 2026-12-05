@@ -26,7 +26,7 @@
   // ---------- State ----------
   let state = window.SNAPSHOT && window.SNAPSHOT.repos ? window.SNAPSHOT : { repos: [], events: [] };
   let source = window.SNAPSHOT ? 'snapshot' : 'none';
-  try { const s = JSON.parse(store.get('rm.state') || 'null'); if (s && s.repos) { state = s; source = 'local'; } } catch {}
+  try { const s = JSON.parse(store.get('rm.state') || 'null'); if (s && s.repos && !(window.SNAPSHOT && String(window.SNAPSHOT.scannedAt) > String(s.scannedAt))) { state = s; source = 'local'; } } catch {}
   const settings = { owner: 'clement75000', branches: '', every: '15', token: '', forks: false, archived: false };
   try { Object.assign(settings, JSON.parse(store.get('rm.settings') || '{}')); } catch {}
   settings.token = store.get('rm.token') || '';
@@ -428,6 +428,6 @@
       const every = Number(settings.every);
       if (source !== 'live' || !every || Date.now() - Date.parse(state.scannedAt || 0) > 2 * MIN) update();
       schedule();
-    } else { $('banner').hidden = false; offerDownload(); }
+    } else { $('banner').hidden = false; offerDownload(); if (window.Tasks) Tasks.initRefresh($('viaClaude'), setStatus); }
   })();
 }
