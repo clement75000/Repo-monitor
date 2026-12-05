@@ -6,7 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Monitoring de mes dépôts</title>
-<meta name="theme-color" content="#06222e">
+<meta name="theme-color" content="#0c121c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef2f7" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,48 +15,52 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
-<link rel="stylesheet" href="app.css?v=7">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css?v=8">
 </head>
 <body>
-<header class="top">
-  <div class="wrap toprow">
-    <div class="titles">
-      <h1>Mes dépôts <span id="ownerName"></span></h1>
-      <p class="meta" id="meta">Chargement…</p>
-    </div>
+<div class="shell">
+<aside class="rail">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><path d="M16 5v4M16 23v4M5 16h4M23 16h4"/><path class="needle" d="M16 16l6-6"/></svg>
+    <div><b>Mes dépôts</b><span id="ownerName"></span></div>
+  </div>
+  <nav class="tabs" aria-label="Sections"><div class="tabrow">
+      <a href="#apercu" data-tab="apercu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Aperçu<span class="count" data-count="apercu" hidden></span></a>
+      <a href="#activite" data-tab="activite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Activité</a>
+      <a href="#travaux" data-tab="travaux"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg><span class="long">PR et issues</span><span class="short">PR</span><span class="count" data-count="travaux" hidden></span></a>
+      <a href="#ci" data-tab="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>CI<span class="count" data-count="ci" hidden></span></a>
+      <a href="#skills" data-tab="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M7 7V5h10v2M8 12h8M8 15h5"/></svg><span class="long">Agents et skills</span><span class="short">Skills</span></a>
+  </div></nav>
+  <div class="railfoot">
+    <p class="meta" id="meta">Chargement…</p>
     <div class="topbtns">
       <button type="button" class="go" id="go" disabled hidden>Mettre à jour</button>
       <button type="button" id="stop" hidden>Arrêter</button>
-      <button type="button" id="openCfg" aria-haspopup="dialog">Réglages</button>
+      <button type="button" id="openCfg" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Réglages</button>
     </div>
   </div>
-  <div class="wrap">
+</aside>
+<div class="content">
+  <header class="pagebar">
+    <div class="wrap pagerow">
+      <h1 id="pageTitle">Aperçu</h1>
+      <div class="filters filterrow">
+        <select id="repoSel" aria-label="Dépôt"><option value="">Tous les dépôts</option></select>
+        <input type="search" id="q" placeholder="Rechercher… ( / )" aria-label="Rechercher">
+        <div class="seg" id="seg" role="group" aria-label="Filtre"></div>
+      </div>
+    </div>
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+  </header>
+  <div class="wrap notices">
     <p class="status" id="status" role="status"></p>
     <div class="banner" id="banner" hidden>
       <p><b>Hors ligne ici.</b> claude.ai empêche cette page de joindre GitHub : vous voyez le relevé enregistré. L’appli installée depuis GitHub Pages se met à jour en direct.</p>
-      <button type="button" class="go" id="dl" hidden>Télécharger l’appli</button>
+      <button type="button" id="dl" hidden>Télécharger l’appli</button>
     </div>
     <p class="install" id="install" hidden>Pour l’installer : bouton Partager de Safari, puis « Sur l’écran d’accueil ».</p>
   </div>
-  <nav class="tabs" aria-label="Sections">
-    <div class="wrap tabrow">
-      <a href="#apercu" data-tab="apercu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Aperçu</a>
-      <a href="#activite" data-tab="activite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Activité</a>
-      <a href="#travaux" data-tab="travaux"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg><span class="long">PR et issues</span><span class="short">PR</span></a>
-      <a href="#ci" data-tab="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>CI</a>
-      <a href="#skills" data-tab="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M7 7V5h10v2M8 12h8M8 15h5"/></svg><span class="long">Agents et skills</span><span class="short">Skills</span></a>
-    </div>
-  </nav>
-</header>
-
-<div class="filters"><div class="wrap filterrow">
-  <select id="repoSel" aria-label="Dépôt"><option value="">Tous les dépôts</option></select>
-  <input type="search" id="q" placeholder="Rechercher… ( / )" aria-label="Rechercher">
-  <div class="seg" id="seg" role="group" aria-label="Filtre"></div>
-</div></div>
-
 <main class="wrap views">
   <section data-view="apercu" aria-label="Aperçu">
     <div class="kpis" id="kpis"></div>
@@ -74,6 +79,8 @@
   </section>
   <div class="side" id="side"></div>
 </main>
+</div>
+</div>
 
 <dialog id="cfg" aria-labelledby="cfgT">
   <form method="dialog" id="cfgForm" class="cfgform">
@@ -95,9 +102,9 @@
   </form>
 </dialog>
 
-<script src="core.js?v=7"></script>
-<script src="monitor.js?v=7"></script>
-<script src="snapshot.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="core.js?v=8"></script>
+<script src="monitor.js?v=8"></script>
+<script src="snapshot.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

@@ -72,7 +72,7 @@
   }
 
   function renderHeader() {
-    $('ownerName').textContent = state.owner ? '· ' + state.owner : '';
+    $('ownerName').textContent = state.owner || settings.owner || '';
     const when = state.scannedAt ? fullDate(state.scannedAt) + ' (' + ago(state.scannedAt) + ')' : '';
     const label = source === 'none' ? 'Aucun relevé pour l’instant.' : source === 'snapshot' ? 'Relevé enregistré dans l’appli, ' + when + '.' : source === 'live' ? 'Mis à jour ' + when + '.' : 'Dernier relevé de cet appareil, ' + when + '.';
     $('meta').textContent = label + (state.rate && state.rate.remaining != null ? ' Quota GitHub : ' + state.rate.remaining + '/' + state.rate.limit + '.' : '');
@@ -287,8 +287,19 @@
   }
 
   const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills };
+  const TITLES = { apercu: 'Aperçu', activite: 'Activité', travaux: 'PR et issues', ci: 'Intégration continue', skills: 'Agents et skills' };
+  function renderCounts() {
+    const all = repos();
+    const set = (k, n, cls) => { const el = document.querySelector('[data-count="' + k + '"]'); if (!el) return; el.hidden = !n; el.textContent = n; el.className = 'count ' + (cls || ''); };
+    const t = todo(all).filter((a) => a.level !== 'info');
+    set('apercu', t.length, t.some((a) => a.level === 'bad') ? 'bad' : t.some((a) => a.level === 'warn') ? 'warn' : 'act');
+    set('travaux', all.flatMap((r) => r.issues || []).filter((i) => i.pr && !i.draft).length, 'act');
+    set('ci', all.filter((r) => worstCi(r) === 'fail').length, 'bad');
+  }
   function render() {
-    renderHeader(); renderSeg();
+    renderHeader(); renderSeg(); renderCounts();
+    $('pageTitle').textContent = TITLES[ui.tab];
+    document.title = TITLES[ui.tab] + ' · Mes dépôts';
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== ui.tab; });
     document.querySelectorAll('[data-tab]').forEach((a) => { if (a.dataset.tab === ui.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     VIEWS[ui.tab]();
