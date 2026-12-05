@@ -387,6 +387,8 @@
   async function standalone() {
     const get = (f) => fetch(f).then((r) => { if (!r.ok) throw new Error(f); return r.text(); });
     let html = await get('index.html');
+    // The copy inlines its scripts, which the page's CSP (script-src 'self') would block.
+    html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\s*/, '');
     for (const f of ['core.js', 'monitor.js', 'app.js']) {
       const code = (await get(f)).replace(/<\/script/gi, '<\\/script');
       html = html.replace('<script src="' + f + '"><\/script>', () => '<script>' + code + '<\/script>');
