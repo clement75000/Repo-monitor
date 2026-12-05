@@ -23,3 +23,9 @@ Without a token, GitHub allows 60 requests/hour. The app only re-reads a reposit
 ## Files
 
 `index.html` · `app.css` · `app.js` (interface) · `monitor.js` (data that is followed, health checks, subjects) · `core.js` (agent and skill detection) · `sw.js` (offline) · `snapshot.js` (data shown before the first update, built with `node scan.mjs owner/repo[,owner/repo2] --branches dev > snapshot.js` and the `gh` CLI).
+
+## Licence
+
+Copyright (C) 2026 clement75000
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 only (GPL-3.0-only). It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full text.
