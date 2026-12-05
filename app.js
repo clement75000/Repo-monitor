@@ -31,6 +31,9 @@
   try { Object.assign(settings, JSON.parse(store.get('rm.settings') || '{}')); } catch {}
   settings.token = store.get('rm.token') || '';
   const ui = { tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid', open: new Set(), shown: { subject: 30, feed: 150 } };
+  const AF0 = { period: 'all', who: 'all', status: 'all', fresh: false };
+  ui.af = { ...AF0 };
+  try { Object.assign(ui.af, JSON.parse(store.get('rm.actfilters') || '{}')); } catch {}
   const resetShown = () => { ui.shown.subject = 30; ui.shown.feed = 150; };
   // "New since your last visit": the data time the owner last looked at.
   const seenAt = store.get('rm.seen') || '';
@@ -217,15 +220,22 @@
   const KIND_LABEL = { issue: 'Issue', pr: 'PR', merge: 'Merge', run: 'CI', push: 'Push', comment: 'Comment', branch: 'Branch', release: 'Release', star: 'Star', other: 'Other' };
   function renderSubjects() {
     const evs = activity().filter((e) => inRepo(e.repo) && match(e.text, e.detail, e.repo, e.actor));
-    const { list, loose } = Monitor.threads(evs, allIssues());
-    if (!list.length) { $('feed').innerHTML = '<div class="empty">No recent subject' + (ui.q ? ' for this search' : '') + '. GitHub keeps the last 90 days.</div>'; return; }
-    $('feed').innerHTML = '<p class="note" title="A fix PR is recognised from its branch name, e.g. fix/87-…">An issue, the PR that fixes it, its merge and the CI runs that followed, grouped together. ' + plural(loose.length, 'event') + ' with no subject are under “All”.</p><div class="threads">' +
+    const { list: all, loose } = Monitor.threads(evs, allIssues());
+    const cut = periodStart();
+    const list = all.filter((t) => {
+      if (cut && t.at < cut) return false;
+      if (ui.af.fresh && !(seenAt && t.at > seenAt)) return false;
+      if (ui.af.who !== 'all' && !t.events.some((e) => isBot(e.actor) === (ui.af.who === 'bots'))) return false;
+      const g = subjectStatus(t)[3];
+      return ui.af.status === 'all' || ui.af.status === g;
+    });
+    const top = actTop(all.length - list.length);
+    if (!list.length) { $('feed').innerHTML = top + '<div class="empty">No subject' + (ui.q || afActive() ? ' for these filters' : ' in the last 90 days (GitHub keeps no more)') + '.' + (afActive() ? ' <button type="button" class="linkbtn" data-afreset>Reset filters</button>' : '') + '</div>'; return; }
+    $('feed').innerHTML = top + '<p class="note" title="A fix PR is recognised from its branch name, e.g. fix/87-…">An issue, the PR that fixes it, its merge and the CI runs that followed, grouped together. ' + plural(loose.length, 'event') + ' with no subject are under “All”.</p><div class="threads">' +
       list.slice(0, ui.shown.subject).map((t) => {
         const n = (t.issue || t.pr);
-        const merged = t.events.some((e) => e.kind === 'merge');
         const ciBad = t.events.find((e) => e.kind === 'run' && e.lamp === 'bad');
-        const status = t.open === 'issue' ? (!t.pr ? ['warn', 'Issue open'] : merged ? ['ok', 'Fixed on ' + ((t.events.find((e) => e.kind === 'merge' && / → /.test(e.detail || '')) || {}).detail || ' → dev').split(' → ')[1], 'The fix is merged; the issue stays open until the next release.'] : ['act', 'Fix proposed'])
-          : t.open === 'pr' ? ['act', 'PR to review'] : merged ? ['ok', 'Merged'] : t.events.some((e) => e.act === 'closed' || / (closed|fermée)$/.test(e.text)) ? ['none', 'Closed'] : ['none', 'In progress'];
+        const status = subjectStatus(t);
         const isNew = seenAt && t.at > seenAt;
         const key = t.repo + '#' + n, open = ui.open.has(key);
         const steps = t.events.slice(0, open ? t.events.length : 6).map((e) => '<li><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a><time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(ago(e.at)) + '</time></li>').join('');
@@ -239,6 +249,47 @@
       }).join('') + '</div>' + moreBtn(list.length, ui.shown.subject, 'subject', 'subject');
   }
 
+  // ---------- Activity: colour key and filters ----------
+  const isBot = (a) => !!a && (/\[bot\]$|-bot$/i.test(a) || a === 'github-actions');
+  const afActive = () => ui.af.period !== 'all' || ui.af.who !== 'all' || ui.af.fresh || (ui.seg.activite === 'subject' && ui.af.status !== 'all');
+  function periodStart() {
+    if (ui.af.period === 'all') return '';
+    const d = new Date();
+    if (ui.af.period === 'today') d.setHours(0, 0, 0, 0); else d.setDate(d.getDate() - Number(ui.af.period));
+    return d.toISOString();
+  }
+  // [pill class, label, tooltip, filter group]
+  function subjectStatus(t) {
+    const merged = t.events.some((e) => e.kind === 'merge');
+    if (t.open === 'issue') {
+      if (!t.pr) return ['warn', 'Issue open', '', 'open'];
+      if (merged) return ['ok', 'Fixed on ' + ((t.events.find((e) => e.kind === 'merge' && / → /.test(e.detail || '')) || {}).detail || ' → dev').split(' → ')[1], 'The fix is merged; the issue stays open until the next release.', 'done'];
+      return ['act', 'Fix proposed', '', 'open'];
+    }
+    if (t.open === 'pr') return ['act', 'PR to review', '', 'open'];
+    if (merged) return ['ok', 'Merged', '', 'done'];
+    if (t.events.some((e) => e.act === 'closed' || / (closed|fermée)$/.test(e.text))) return ['none', 'Closed', '', 'done'];
+    return ['none', 'In progress', '', 'open'];
+  }
+  const dot = (c, l) => '<li><span class="lamp ' + c + '" aria-hidden="true"></span>' + l + '</li>';
+  const LEGEND = '<details class="legend"' + (store.get('rm.legend') === 'open' ? ' open' : '') + '><summary>Colour key</summary><div class="lgrid">' +
+    '<div><h4>CI runs</h4><ul>' + dot('ok', 'Passed') + dot('bad', 'Failed') + dot('warn', 'Cancelled or skipped') + dot('running', 'Running') + '</ul></div>' +
+    '<div><h4>Other events</h4><ul>' + dot('merge', 'PR merged') + dot('pr', 'PR opened or closed') + dot('issue', 'Issue opened, closed or labelled') + dot('push', 'Commits pushed') + dot('release', 'Release published') + dot('star', 'Repository starred') + dot('comment', 'Comment, branch, other') + '</ul></div>' +
+    '<div><h4>Subject status</h4><ul class="pills">' +
+      '<li><span class="pill warn">Issue open</span>no fix yet</li><li><span class="pill act">PR to review</span>waiting on you</li>' +
+      '<li><span class="pill ok">Merged</span>done; “Fixed on dev”: merged, issue open until the next release</li><li><span class="pill">Closed</span>nothing to do</li></ul>' +
+      '<p><span class="newtag">New</span> since your last visit</p></div>' +
+    '</div></details>';
+  function actTop(hiddenN) {
+    const sel = (k, label, opts) => '<label class="af"><span>' + label + '</span><select data-af="' + k + '">' + opts.map(([v, l]) => '<option value="' + v + '"' + (String(ui.af[k]) === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>';
+    return LEGEND + '<div class="afbar" role="group" aria-label="Activity filters">' +
+      sel('period', 'When', [['all', 'Any time'], ['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']]) +
+      sel('who', 'Who', [['all', 'Everyone'], ['people', 'People'], ['bots', 'Bots']]) +
+      (ui.seg.activite === 'subject' ? sel('status', 'Status', [['all', 'All'], ['open', 'Open'], ['done', 'Done']]) : '') +
+      (seenAt ? '<label class="af chk"><input type="checkbox" data-af="fresh"' + (ui.af.fresh ? ' checked' : '') + '> New only</label>' : '') +
+      (afActive() ? '<button type="button" class="linkbtn" data-afreset>Reset' + (hiddenN ? ' (' + hiddenN + ' hidden)' : '') + '</button>' : '') +
+      '</div>';
+  }
   const dayKey = (at) => new Date(at).toDateString();
   function dayLabel(at) {
     const d = new Date(at), today = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
@@ -251,8 +302,11 @@
     const seg = ui.seg.activite;
     if (seg === 'subject') { renderSubjects(); return; }
     const OTHER = ['branch', 'release', 'star', 'comment', 'other'];
-    const list = activity().filter((e) => inRepo(e.repo) && (seg === 'all' ? e.kind !== 'branch' : seg === 'other' ? OTHER.includes(e.kind) : e.kind === seg || (seg === 'pr' && e.kind === 'merge')) && match(e.text, e.detail, e.repo, e.actor));
-    if (!list.length) { $('feed').innerHTML = '<div class="empty">No recent public activity' + (ui.q || seg !== 'all' ? ' for these filters' : '') + '. GitHub keeps the last 90 days.</div>'; return; }
+    const cut = periodStart();
+    const base = activity().filter((e) => inRepo(e.repo) && (seg === 'all' ? e.kind !== 'branch' : seg === 'other' ? OTHER.includes(e.kind) : e.kind === seg || (seg === 'pr' && e.kind === 'merge')) && match(e.text, e.detail, e.repo, e.actor));
+    const list = base.filter((e) => (!cut || e.at >= cut) && (!ui.af.fresh || (seenAt && e.at > seenAt)) && (ui.af.who === 'all' || isBot(e.actor) === (ui.af.who === 'bots')));
+    const top = actTop(base.length - list.length);
+    if (!list.length) { $('feed').innerHTML = top + '<div class="empty">No public activity' + (ui.q || seg !== 'all' || afActive() ? ' for these filters' : ' in the last 90 days (GitHub keeps no more)') + '.' + (afActive() ? ' <button type="button" class="linkbtn" data-afreset>Reset filters</button>' : '') + '</div>'; return; }
     // Back-to-back identical events (three comments on #94, the same CI passing twice) become one row with a count.
     const rows = [];
     for (const e of list.slice(0, ui.shown.feed)) {
@@ -265,7 +319,7 @@
     let divided = !seenAt;
     const hidden = seg === 'all' ? activity().filter((e) => inRepo(e.repo) && e.kind === 'branch').length : 0;
     const hm = (at) => new Date(at).toLocaleTimeString('en-GB', { timeStyle: 'short' });
-    $('feed').innerHTML = (hidden ? '<p class="note">' + (hidden > 1 ? hidden + ' branch creations or deletions hidden' : '1 branch creation or deletion hidden') + ': see “Other”.</p>' : '') +
+    $('feed').innerHTML = top + (hidden ? '<p class="note">' + (hidden > 1 ? hidden + ' branch creations or deletions hidden' : '1 branch creation or deletion hidden') + ': see “Other”.</p>' : '') +
       [...days].map(([d, rs]) => '<h2 class="day">' + esc(d) + '<span>' + plural(rs.reduce((k, r) => k + r.n, 0), 'event') + '</span></h2><ul class="feed">' + rs.map(({ e, n, isNew, first }) => {
       let sep = '';
       if (!isNew && !divided) { divided = true; sep = '<li class="seen">Already seen</li>'; }
@@ -420,7 +474,15 @@
   $('q').addEventListener('input', (e) => { ui.q = e.target.value.trim().toLowerCase(); VIEWS[ui.tab](); });
   $('seg').addEventListener('click', (e) => { const b = e.target.closest('[data-seg]'); if (!b) return; ui.seg[ui.tab] = b.dataset.seg; resetShown(); render(); });
   document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !$('q').hidden) { e.preventDefault(); $('q').focus(); } });
+  $('feed').addEventListener('change', (e) => {
+    const f = e.target.closest('[data-af]');
+    if (!f) return;
+    ui.af[f.dataset.af] = f.type === 'checkbox' ? f.checked : f.value;
+    store.set('rm.actfilters', JSON.stringify(ui.af)); resetShown(); renderActivite();
+  });
+  $('feed').addEventListener('toggle', (e) => { if (e.target.classList.contains('legend')) store.set('rm.legend', e.target.open ? 'open' : null); }, true);
   document.querySelector('main').addEventListener('click', (e) => {
+    if (e.target.closest('[data-afreset]')) { ui.af = { ...AF0 }; store.set('rm.actfilters', null); resetShown(); renderActivite(); return; }
     const ex = e.target.closest('[data-expand]');
     if (ex) { const k = ex.dataset.expand; if (ui.open.has(k)) ui.open.delete(k); else ui.open.add(k); renderActivite(); return; }
     const sm = e.target.closest('[data-showmore]');
