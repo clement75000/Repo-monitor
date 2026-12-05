@@ -89,7 +89,7 @@
     if (!groups.some((g) => g.runs.length)) return '<span class="cib none">Pas de CI</span>';
     return groups.slice().sort((x, y) => (x.runs.length ? 0 : 1) - (y.runs.length ? 0 : 1)).map((g) => {
       const run = g.failing[0] || g.runs[0];
-      const label = (g.pr ? (g.count > 1 ? g.count + ' PR' : 'PR') : g.branch) + ' ' + CI_MARK[g.state];
+      const label = (g.pr ? (g.count > 1 ? g.count + ' PRs' : 'PR') : g.branch) + ' ' + CI_MARK[g.state];
       const title = (g.pr ? 'CI of open PRs' : 'CI on ' + g.branch) + ': ' + CI_WORD[g.state];
       return run ? '<a class="cib ' + g.state + '" href="' + safeUrl(run.url) + '" target="_blank" rel="noopener" title="' + esc(title) + '">' + esc(label) + '</a>'
         : '<span class="cib none" title="No recent run on ' + esc(g.branch) + ' among the last 20">' + esc(g.branch) + ': not tested recently</span>';
