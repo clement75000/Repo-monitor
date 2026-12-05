@@ -168,22 +168,84 @@
     return out;
   }
 
-  /** Alerts the dashboard puts first, most serious first. */
-  function alerts(repos, now) {
+  const BAD = ['failure', 'timed_out', 'startup_failure'];
+  const isPR = (r) => r.event === 'pull_request' || r.event === 'pull_request_target';
+  function runsState(list) {
+    if (!list.length) return 'none';
+    if (list.some((r) => r.status !== 'completed')) return 'running';
+    if (list.some((r) => BAD.includes(r.conclusion))) return 'fail';
+    if (list.some((r) => r.conclusion === 'cancelled')) return 'warn';
+    return 'ok';
+  }
+
+  /**
+   * CI state per branch: the default branch, the extra branches asked for (and dev/develop
+   * when they have runs), then one group for the runs of open pull requests.
+   * Each group: { branch, pr, state, runs (latest per workflow), failing, count }.
+   */
+  const rankBranch = (b) => ({ main: 0, master: 0, dev: 1, develop: 1 }[b] ?? 2);
+  function ciByBranch(repo, runs, extra) {
+    if (!runs) return null;
+    // 'dynamic' runs are GitHub's own jobs (Dependabot updates, CodeQL setup), not the project's CI.
+    const pushes = runs.filter((r) => !isPR(r) && r.event !== 'dynamic');
+    const seen = new Set(pushes.map((r) => r.branch));
+    const wanted = [repo.default_branch, ...(extra || []), ...['main', 'master', 'dev', 'develop'].filter((b) => seen.has(b))]
+      .filter((b, i, a) => b && a.indexOf(b) === i)
+      .sort((x, y) => rankBranch(x) - rankBranch(y));
+    const out = wanted.map((b) => {
+      const latest = new Map();
+      for (const r of pushes) if (r.branch === b && !latest.has(r.name)) latest.set(r.name, r);
+      const list = [...latest.values()];
+      return { branch: b, pr: false, state: runsState(list), runs: list, failing: list.filter((r) => BAD.includes(r.conclusion)) };
+    });
+    const openPRs = (repo.issues || []).filter((i) => i.pr).length;
+    if (openPRs) {
+      const latest = new Map();
+      for (const r of runs.filter(isPR)) { const k = r.branch + '\u0000' + r.name; if (!latest.has(k)) latest.set(k, r); }
+      const list = [...latest.values()];
+      if (list.length) out.push({ branch: 'PR', pr: true, state: runsState(list), runs: list, failing: list.filter((r) => BAD.includes(r.conclusion)), count: new Set(list.map((r) => r.branch)).size });
+    }
+    return out;
+  }
+
+  /**
+   * What needs the owner, most urgent first: red CI on a tracked branch, pull requests
+   * waiting for review (whatever their age), red CI on a PR, new issues, quiet repos.
+   * level: bad | warn | act | info.  opts: { seenAt, branches }
+   */
+  function alerts(repos, now, opts) {
+    const o = opts || {};
     const list = [];
     const day = 24 * 60 * MIN;
+    const days = (t) => Math.floor((now - Date.parse(t)) / day);
     for (const r of repos) {
-      if (r.ci && r.ci.state === 'fail') {
-        for (const run of r.ci.failing) list.push({ level: 'bad', repo: r.full_name, text: 'Workflow « ' + run.name + ' » en échec sur ' + run.branch, url: run.url, at: run.updated_at });
+      if (r.ok === false && !r.runs) continue;
+      for (const g of ciByBranch(r, r.runs, o.branches) || []) {
+        if (!g.failing.length) continue;
+        const run = g.failing[0], names = g.failing.map((x) => '« ' + x.name + ' »').join(', ');
+        list.push(g.pr
+          ? { level: 'warn', repo: r.full_name, text: 'CI en échec sur une PR (branche ' + run.branch + ')', action: 'Voir l’erreur', url: run.url, at: run.updated_at, detail: names }
+          : { level: 'bad', repo: r.full_name, text: 'CI en échec sur ' + g.branch, action: 'Voir l’erreur', url: run.url, at: run.updated_at, detail: (g.failing.length > 1 ? 'workflows ' : 'workflow ') + names });
       }
       for (const i of r.issues || []) {
-        if (i.pr && !i.draft && now - Date.parse(i.created_at) > 7 * day) list.push({ level: 'warn', repo: r.full_name, text: 'PR #' + i.number + ' ouverte depuis ' + Math.floor((now - Date.parse(i.created_at)) / day) + ' jours', url: i.url, at: i.created_at, detail: i.title });
+        if (i.pr && !i.draft) {
+          const d = days(i.created_at);
+          list.push({ level: d >= 7 ? 'bad' : d >= 3 ? 'warn' : 'act', repo: r.full_name, kind: 'pr', number: i.number,
+            text: 'PR #' + i.number + ' à relire' + (d >= 1 ? ', ouverte depuis ' + d + ' jour' + (d > 1 ? 's' : '') : ''), action: 'Relire', url: i.url, at: i.created_at, detail: i.title });
+        } else if (!i.pr && !(i.labels || []).includes('fixed-on-dev') && (o.seenAt ? i.created_at > o.seenAt : now - Date.parse(i.created_at) < 2 * day)) {
+          list.push({ level: 'info', repo: r.full_name, kind: 'issue', number: i.number, text: 'Nouvelle issue #' + i.number, action: 'Ouvrir', url: i.url, at: i.created_at, detail: i.title });
+        }
       }
-      if (!r.archived && now - Date.parse(r.pushed_at) > 90 * day) list.push({ level: 'info', repo: r.full_name, text: 'Aucun push depuis ' + Math.floor((now - Date.parse(r.pushed_at)) / day) + ' jours', url: r.url, at: r.pushed_at });
+      if (!r.archived && r.pushed_at && now - Date.parse(r.pushed_at) > 90 * day) list.push({ level: 'info', repo: r.full_name, text: 'Aucun push depuis ' + days(r.pushed_at) + ' jours', url: r.url, at: r.pushed_at });
       if (r.errors && r.errors.length) list.push({ level: 'info', repo: r.full_name, text: 'Lecture partielle : ' + r.errors.join(' ; '), url: r.url });
     }
-    const rank = { bad: 0, warn: 1, info: 2 };
+    const rank = { bad: 0, warn: 1, act: 2, info: 3 };
     return list.sort((a, b) => rank[a.level] - rank[b.level] || String(b.at || '').localeCompare(String(a.at || '')));
+  }
+
+  /** "Merge pull request #88 from owner/branch" → "Fusion de la PR #88 (branch)". */
+  function friendly(text) {
+    return String(text || '').replace(/^Merge pull request #(\d+) from [^/\s]+\/(\S+)/, 'Fusion de la PR #$1 ($2)').replace(/^Merge branch '([^']+)'/, 'Fusion de la branche $1');
   }
 
   /** Events per day over the last `days` days, for one repository's activity strip. */
@@ -199,5 +261,5 @@
     return out;
   }
 
-  root.Monitor = { pickRepo, repoDetail, describeEvent, ciState, alerts, activityStrip };
+  root.Monitor = { pickRepo, repoDetail, describeEvent, ciState, ciByBranch, alerts, friendly, activityStrip };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

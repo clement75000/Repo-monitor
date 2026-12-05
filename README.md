@@ -2,10 +2,10 @@
 
 Web app installable (PWA, iPhone compris) qui surveille en direct les dépôts GitHub **publics** d’un compte :
 
-- **Aperçu** : chiffres clés, alertes (CI en échec, PR en attente depuis plus de 7 jours, dépôt inactif depuis 90 jours), un panneau par dépôt avec l’état de la CI et l’activité des 14 derniers jours.
-- **Activité** : fil chronologique (pushes, PR, issues, commentaires, versions, exécutions de la CI).
-- **Issues et PR** : tout ce qui est ouvert, tous dépôts confondus.
-- **CI** : dernières exécutions GitHub Actions, statut, branche, durée.
+- **Aperçu** : « À faire maintenant » (CI en échec par branche, PR à relire, nouvelles issues), ce qui a changé depuis votre dernière visite, et un panneau par dépôt avec la CI de chaque branche (main, dev, PR), la prochaine étape et l’activité des 14 derniers jours.
+- **Activité** : fil chronologique (pushes, PR, issues, commentaires, versions, exécutions de la CI), nouveautés marquées ; les créations et suppressions de branches sont sous « Autres ».
+- **PR et issues** : tout ce qui est ouvert, tous dépôts confondus.
+- **CI** : dernières exécutions GitHub Actions groupées par branche, avec leur déclencheur, statut et durée.
 - **Agents et skills** : les agents (`.claude/agents/*.md`, `agents/` des plugins) et skills (`SKILL.md`) Claude Code, avec leur contenu.
 
 ## Installer sur iPhone

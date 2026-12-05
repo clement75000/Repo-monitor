@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body>
 <header class="top">
@@ -25,7 +25,7 @@
       <p class="meta" id="meta">Chargement…</p>
     </div>
     <div class="topbtns">
-      <button type="button" class="go" id="go" disabled>Mettre à jour</button>
+      <button type="button" class="go" id="go" disabled hidden>Mettre à jour</button>
       <button type="button" id="stop" hidden>Arrêter</button>
       <button type="button" id="openCfg" aria-haspopup="dialog">Réglages</button>
     </div>
@@ -34,7 +34,7 @@
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
     <p class="status" id="status" role="status"></p>
     <div class="banner" id="banner" hidden>
-      <p><b>Mise à jour en direct indisponible ici.</b> Cet affichage ne peut pas joindre api.github.com (claude.ai bloque les appels réseau des pages) : vous voyez le dernier relevé enregistré.</p>
+      <p><b>Hors ligne ici.</b> claude.ai empêche cette page de joindre GitHub : vous voyez le relevé enregistré. L’appli installée depuis GitHub Pages se met à jour en direct.</p>
       <button type="button" class="go" id="dl" hidden>Télécharger l’appli</button>
     </div>
     <p class="install" id="install" hidden>Pour l’installer : bouton Partager de Safari, puis « Sur l’écran d’accueil ».</p>
@@ -43,7 +43,7 @@
     <div class="wrap tabrow">
       <a href="#apercu" data-tab="apercu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Aperçu</a>
       <a href="#activite" data-tab="activite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Activité</a>
-      <a href="#travaux" data-tab="travaux"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg><span class="long">Issues et PR</span><span class="short">Travaux</span></a>
+      <a href="#travaux" data-tab="travaux"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg><span class="long">PR et issues</span><span class="short">PR</span></a>
       <a href="#ci" data-tab="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>CI</a>
       <a href="#skills" data-tab="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M7 7V5h10v2M8 12h8M8 15h5"/></svg><span class="long">Agents et skills</span><span class="short">Skills</span></a>
     </div>
@@ -59,13 +59,14 @@
 <main class="wrap views">
   <section data-view="apercu" aria-label="Aperçu">
     <div class="kpis" id="kpis"></div>
-    <h2 class="sec">À surveiller</h2>
+    <div id="since"></div>
+    <h2 class="sec">À faire maintenant</h2>
     <ul class="alerts" id="alerts"></ul>
     <h2 class="sec">Dépôts</h2>
     <div class="repos" id="repos"></div>
   </section>
   <section data-view="activite" aria-label="Activité" hidden><div id="feed"></div></section>
-  <section data-view="travaux" aria-label="Issues et PR" hidden><div id="work"></div></section>
+  <section data-view="travaux" aria-label="PR et issues" hidden><div id="work"></div></section>
   <section data-view="ci" aria-label="CI" hidden><div id="cilist"></div></section>
   <section data-view="skills" aria-label="Agents et skills" hidden>
     <div class="row end"><button type="button" id="cpMd">Copier en Markdown</button><button type="button" id="cpJson">Copier en JSON</button></div>
@@ -94,9 +95,9 @@
   </form>
 </dialog>
 
-<script src="core.js"></script>
-<script src="monitor.js"></script>
-<script src="snapshot.js"></script>
-<script src="app.js"></script>
+<script src="core.js?v=7"></script>
+<script src="monitor.js?v=7"></script>
+<script src="snapshot.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
