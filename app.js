@@ -30,7 +30,8 @@
   const settings = { owner: 'clement75000', branches: '', every: '15', token: '', forks: false, archived: false };
   try { Object.assign(settings, JSON.parse(store.get('rm.settings') || '{}')); } catch {}
   settings.token = store.get('rm.token') || '';
-  const ui = { tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid' };
+  const ui = { tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid', open: new Set(), shown: { subject: 30, feed: 150 } };
+  const resetShown = () => { ui.shown.subject = 30; ui.shown.feed = 150; };
   // "New since your last visit": the data time the owner last looked at.
   const seenAt = store.get('rm.seen') || '';
   function markSeen() { if (state.scannedAt && state.scannedAt > (store.get('rm.seen') || '')) store.set('rm.seen', state.scannedAt); }
@@ -218,48 +219,61 @@
     const evs = activity().filter((e) => inRepo(e.repo) && match(e.text, e.detail, e.repo, e.actor));
     const { list, loose } = Monitor.threads(evs, allIssues());
     if (!list.length) { $('feed').innerHTML = '<div class="empty">No recent subject' + (ui.q ? ' for this search' : '') + '. GitHub keeps the last 90 days.</div>'; return; }
-    $('feed').innerHTML = '<p class="note">Each subject groups an issue, the PR that fixes it (recognised from its branch name, e.g. fix/87-…), its merge and the CI runs that followed. ' + plural(loose.length, 'event') + ' with no subject stay under “All”.</p><div class="threads">' +
-      list.slice(0, 40).map((t) => {
+    $('feed').innerHTML = '<p class="note" title="A fix PR is recognised from its branch name, e.g. fix/87-…">An issue, the PR that fixes it, its merge and the CI runs that followed, grouped together. ' + plural(loose.length, 'event') + ' with no subject are under “All”.</p><div class="threads">' +
+      list.slice(0, ui.shown.subject).map((t) => {
         const n = (t.issue || t.pr);
         const merged = t.events.some((e) => e.kind === 'merge');
         const ciBad = t.events.find((e) => e.kind === 'run' && e.lamp === 'bad');
         const status = t.open === 'issue' ? (!t.pr ? ['warn', 'Issue open'] : merged ? ['ok', 'Fixed on ' + ((t.events.find((e) => e.kind === 'merge' && / → /.test(e.detail || '')) || {}).detail || ' → dev').split(' → ')[1], 'The fix is merged; the issue stays open until the next release.'] : ['act', 'Fix proposed'])
           : t.open === 'pr' ? ['act', 'PR to review'] : merged ? ['ok', 'Merged'] : t.events.some((e) => e.act === 'closed' || / (closed|fermée)$/.test(e.text)) ? ['none', 'Closed'] : ['none', 'In progress'];
         const isNew = seenAt && t.at > seenAt;
-        const steps = t.events.slice(0, 6).map((e) => '<li><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a><time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(ago(e.at)) + '</time></li>').join('');
-        const more = t.events.length > 6 ? '<li class="more-ev">+ ' + plural(t.events.length - 6, 'older event') + '</li>' : '';
+        const key = t.repo + '#' + n, open = ui.open.has(key);
+        const steps = t.events.slice(0, open ? t.events.length : 6).map((e) => '<li><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a><time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(ago(e.at)) + '</time></li>').join('');
+        const more = t.events.length > 6 ? '<li class="more-ev"><button type="button" class="linkbtn" data-expand="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show fewer' : '+ ' + plural(t.events.length - 6, 'older event')) + '</button></li>' : '';
         const route = (t.events.find((e) => (e.kind === 'pr' || e.kind === 'merge') && / → /.test(e.detail || '')) || {}).detail;
         const title = t.title ? t.title.replace(/^\[In-app report\]\s*/, '') : t.pr ? 'PR #' + t.pr + (route ? ': ' + route : '') : 'Subject #' + n;
         return '<article class="thread' + (isNew ? ' new' : '') + '"><div class="hd"><div><small>' + esc(t.repo.split('/')[1]) + ' · ' + (t.issue ? 'issue #' + t.issue : '') + (t.issue && t.pr ? ' → ' : '') + (t.pr ? 'PR #' + t.pr : '') + '</small><h3>' + (isNew ? '<span class="newtag">New</span>' : '') + esc(title) + '</h3></div>' +
           '<span class="pill ' + status[0] + '"' + (status[2] ? ' title="' + esc(status[2]) + '"' : '') + '>' + esc(status[1]) + '</span></div>' +
           (ciBad ? '<p class="warnline"><span class="lamp bad" aria-hidden="true"></span>' + esc(ciBad.text) + '</p>' : '') +
           '<ol class="steps">' + steps + more + '</ol></article>';
-      }).join('') + '</div>';
+      }).join('') + '</div>' + moreBtn(list.length, ui.shown.subject, 'subject', 'subject');
   }
 
+  const dayKey = (at) => new Date(at).toDateString();
+  function dayLabel(at) {
+    const d = new Date(at), today = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    if (d.toDateString() === y.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+  }
+  const moreBtn = (total, shown, k, word) => total > shown ? '<div class="morewrap"><button type="button" data-showmore="' + k + '">Show ' + plural(Math.min(total - shown, k === 'feed' ? 150 : 30), 'more ' + word) + '</button><span>' + shown + ' of ' + total + ' shown</span></div>' : '';
   function renderActivite() {
     const seg = ui.seg.activite;
     if (seg === 'subject') { renderSubjects(); return; }
     const OTHER = ['branch', 'release', 'star', 'comment', 'other'];
     const list = activity().filter((e) => inRepo(e.repo) && (seg === 'all' ? e.kind !== 'branch' : seg === 'other' ? OTHER.includes(e.kind) : e.kind === seg || (seg === 'pr' && e.kind === 'merge')) && match(e.text, e.detail, e.repo, e.actor));
     if (!list.length) { $('feed').innerHTML = '<div class="empty">No recent public activity' + (ui.q || seg !== 'all' ? ' for these filters' : '') + '. GitHub keeps the last 90 days.</div>'; return; }
-    const days = new Map();
-    for (const e of list.slice(0, 300)) {
-      const d = new Date(e.at).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-      if (!days.has(d)) days.set(d, []);
-      days.get(d).push(e);
+    // Back-to-back identical events (three comments on #94, the same CI passing twice) become one row with a count.
+    const rows = [];
+    for (const e of list.slice(0, ui.shown.feed)) {
+      const last = rows[rows.length - 1], isNew = !!(seenAt && e.at > seenAt);
+      if (last && last.e.repo === e.repo && last.e.text === e.text && last.isNew === isNew && dayKey(last.e.at) === dayKey(e.at)) { last.n++; last.first = e.at; continue; }
+      rows.push({ e, n: 1, isNew, first: e.at });
     }
+    const days = new Map();
+    for (const r of rows) { const d = dayLabel(r.e.at); if (!days.has(d)) days.set(d, []); days.get(d).push(r); }
     let divided = !seenAt;
     const hidden = seg === 'all' ? activity().filter((e) => inRepo(e.repo) && e.kind === 'branch').length : 0;
+    const hm = (at) => new Date(at).toLocaleTimeString('en-GB', { timeStyle: 'short' });
     $('feed').innerHTML = (hidden ? '<p class="note">' + (hidden > 1 ? hidden + ' branch creations or deletions hidden' : '1 branch creation or deletion hidden') + ': see “Other”.</p>' : '') +
-      [...days].map(([d, evs]) => '<h2 class="day">' + esc(d) + '</h2><ul class="feed">' + evs.map((e) => {
-      const isNew = seenAt && e.at > seenAt;
+      [...days].map(([d, rs]) => '<h2 class="day">' + esc(d) + '<span>' + plural(rs.reduce((k, r) => k + r.n, 0), 'event') + '</span></h2><ul class="feed">' + rs.map(({ e, n, isNew, first }) => {
       let sep = '';
       if (!isNew && !divided) { divided = true; sep = '<li class="seen">Already seen</li>'; }
-      return sep + '<li' + (isNew ? ' class="new"' : '') + '><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a class="t" href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a>' +
-      '<time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(new Date(e.at).toLocaleTimeString('en-GB', { timeStyle: 'short' })) + '</time>' +
+      const span = n > 1 && hm(first) !== hm(e.at) ? hm(first) + '–' + hm(e.at) : hm(e.at);
+      return sep + '<li' + (isNew ? ' class="new"' : '') + '><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a class="t" href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + (n > 1 ? ' <span class="times">×' + n + '</span>' : '') + '</a>' +
+      '<time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(span) + '</time>' +
       '<div class="d">' + (isNew ? '<span class="newtag">New</span> ' : '') + esc((e.repo || '').split('/')[1]) + (e.actor ? ' · ' + esc(e.actor) : '') + (e.detail ? ' · ' + esc(e.detail) : '') + '</div></li>';
-    }).join('') + '</ul>').join('');
+    }).join('') + '</ul>').join('') + moreBtn(list.length, ui.shown.feed, 'feed', 'event');
   }
 
   function renderTravaux() {
@@ -402,11 +416,15 @@
     render();
   }
   window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
-  $('repoSel').addEventListener('change', (e) => { ui.repo = e.target.value; render(); });
+  $('repoSel').addEventListener('change', (e) => { ui.repo = e.target.value; resetShown(); render(); });
   $('q').addEventListener('input', (e) => { ui.q = e.target.value.trim().toLowerCase(); VIEWS[ui.tab](); });
-  $('seg').addEventListener('click', (e) => { const b = e.target.closest('[data-seg]'); if (!b) return; ui.seg[ui.tab] = b.dataset.seg; render(); });
+  $('seg').addEventListener('click', (e) => { const b = e.target.closest('[data-seg]'); if (!b) return; ui.seg[ui.tab] = b.dataset.seg; resetShown(); render(); });
   document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !$('q').hidden) { e.preventDefault(); $('q').focus(); } });
   document.querySelector('main').addEventListener('click', (e) => {
+    const ex = e.target.closest('[data-expand]');
+    if (ex) { const k = ex.dataset.expand; if (ui.open.has(k)) ui.open.delete(k); else ui.open.add(k); renderActivite(); return; }
+    const sm = e.target.closest('[data-showmore]');
+    if (sm) { const k = sm.dataset.showmore; ui.shown[k] += k === 'feed' ? 150 : 30; renderActivite(); return; }
     const lay = e.target.closest('[data-layout]');
     if (lay) { ui.layout = lay.dataset.layout; store.set('rm.layout', ui.layout); renderApercu(); return; }
     const k = e.target.closest('[data-seg-go]');
