@@ -3,411 +3,98 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Monitoring de mes dépôts</title>
 <meta name="theme-color" content="#06222e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Skills">
+<meta name="apple-mobile-web-app-title" content="Dépôts">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<title>Agents et skills GitHub</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
-<style>
-/* VOICE: a precise working catalogue, calm and dense, no props.
-   IDEA: a library card index: one drawer per repository, one card per agent or skill.
-   PICTURE: the live index itself, counts large at the top, drawers below.
-   COLOUR and TYPE: ice ground, ink text, one hot pink for agents; Space Grotesk 500 titles, Inter body.
-   LAYOUT: title + big counts, scan panel, sticky filter bar, drawers of cards; stacks under 600px. */
-:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e4f3f8);--mute:light-dark(#3d5d6a,#9bbcc8);--card:light-dark(#ffffff,#0c3141);--line:light-dark(#b9dbe6,#1b4a5c);--hot:#ff2e7e;--hot-ink:light-dark(#c4004f,#ff6fa3);--skill:light-dark(#00708f,#5fd0ef);--soft:light-dark(#eef8fb,#0a2a38)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.05;margin:0;text-wrap:balance}
-h1{font-size:clamp(32px,5vw,48px)}h2{font-size:22px}h3{font-size:18px;font-weight:600}
-a{color:inherit}
-.band{padding:clamp(24px,4vw,56px) max(5vw,16px,env(safe-area-inset-right)) clamp(24px,4vw,56px) max(5vw,16px,env(safe-area-inset-left))}
-section.band{padding-top:max(clamp(24px,4vw,56px),calc(env(safe-area-inset-top) + 12px))}
-main.band{padding-bottom:max(40px,calc(env(safe-area-inset-bottom) + 24px))}
-html{-webkit-text-size-adjust:100%}button,a,input,select,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.wrap{max-width:1240px;margin:0 auto}
-.head{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 40px;align-items:end}
-.lede{color:var(--mute);margin:12px 0 0;max-width:60ch}
-.counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.count{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-.count b{display:block;font:500 clamp(34px,5vw,52px)/1 "Space Grotesk",sans-serif}
-.count.a b{color:var(--hot-ink)}.count.s b{color:var(--skill)}
-.count span{color:var(--mute);font-size:14px}
-.meta{margin-top:14px;color:var(--mute);font-size:14px}
-.panel{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:16px}
-.form{padding:18px}.banner{margin-top:22px;padding:16px 18px;border-radius:16px;background:color-mix(in srgb,var(--hot) 12%,var(--card));border:1px solid var(--hot);display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}.banner p{margin:0;flex:1 1 380px;font-size:15px}
-.panel summary{cursor:pointer;padding:14px 18px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px;min-height:44px;align-items:center}
-.panel summary::after{content:"+";font-size:22px;color:var(--mute)}.panel[open] summary::after{content:"–"}
-.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
-label{display:grid;gap:5px;font-size:14px;font-weight:500}
-label small{color:var(--mute);font-weight:400}
-input[type=text],input[type=search],select{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
-.checks{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;grid-column:1/-1}
-.checks label{display:flex;align-items:center;gap:8px;font-weight:400;min-height:44px}
-input[type=checkbox]{width:20px;height:20px;accent-color:var(--hot)}
-button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-button.go{background:var(--hot);border-color:var(--hot);color:#fff}
-button:disabled{opacity:.55;cursor:progress}
-:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
-.actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.status{font-size:14px;color:var(--mute)}.status.err{color:var(--hot-ink);font-weight:500}
-.bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;flex:1 1 160px}
-.bar i{display:block;height:100%;width:0;background:var(--hot);transition:width .3s}
-.tools{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(12px + env(safe-area-inset-top)*var(--st,0)) max(5vw,16px,env(safe-area-inset-right)) 12px max(5vw,16px,env(safe-area-inset-left))}
-.install{margin-top:14px;font-size:14px;color:var(--mute)}
-.tools .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.tools input[type=search]{flex:1 1 240px}
-.tools select{flex:0 1 220px;width:auto}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{border:0;border-radius:0;background:var(--card)}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.drawer{margin-top:28px}
-.drawer>header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:8px}
-.drawer>header a{text-decoration:none}.drawer>header a:hover{text-decoration:underline}
-.drawer>header .n{color:var(--mute);font-size:14px}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px;margin-top:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
-.card .top{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
-.kind{font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;white-space:nowrap;border:1px solid}
-.kind.agent{color:var(--hot-ink);border-color:var(--hot-ink)}.kind.skill{color:var(--skill);border-color:var(--skill)}
-.desc{margin:0;color:var(--ink);font-size:15px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-.card.full .desc{-webkit-line-clamp:unset}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 8px;color:var(--mute)}
-.path{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
-.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
-.row a,.row button{font-size:14px;min-height:40px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;border:1px solid var(--line);text-decoration:none;font-weight:500;background:transparent}
-pre{overflow:auto;max-height:420px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
-mark{background:color-mix(in srgb,var(--hot) 30%,transparent);color:inherit;border-radius:3px}
-.empty{margin-top:28px;padding:28px;border:1px dashed var(--line);border-radius:14px;color:var(--mute);text-align:center}
-.side{margin-top:36px;color:var(--mute);font-size:14px}
-.side li{margin:4px 0}
-@media(max-width:860px){.head{grid-template-columns:1fr}.form{grid-template-columns:1fr}}
-.cfg{display:none}
-@media(max-width:600px){h1{font-size:30px}.lede{display:none}.head{gap:16px}.counts{gap:8px}.count b{font-size:30px}.count span{font-size:13px}.meta{margin-top:10px;font-size:13px}
-.panel{margin-top:14px}.form{padding:12px;gap:10px}.cfg{display:inline-block}.form.collapsed>label,.form.collapsed>.checks{display:none}.actions .bar{order:5;flex-basis:100%}
-.tools input[type=search]{flex:1 1 100%}.tools select{flex:1 1 0}.tools #cpMd,.tools #cpJson{display:none}.count{padding:10px 12px}.form{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
-</style>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<section class="band"><div class="wrap">
-  <div class="head">
-    <div>
-      <h1>Agents et skills de mes dépôts GitHub</h1>
-      <p class="lede">Tous les sous-agents Claude Code (<code>.claude/agents/</code>, <code>agents/</code> des plugins) et tous les skills (<code>SKILL.md</code>) trouvés dans les dépôts <b>publics</b> d’un compte GitHub, relus en direct, avec leur description, leurs outils et un lien vers le fichier.</p>
+<header class="top">
+  <div class="wrap toprow">
+    <div class="titles">
+      <h1>Mes dépôts <span id="ownerName"></span></h1>
+      <p class="meta" id="meta">Chargement…</p>
     </div>
-    <div class="counts" aria-live="polite">
-      <div class="count a"><b id="nA">0</b><span>agents</span></div>
-      <div class="count s"><b id="nS">0</b><span>skills</span></div>
-      <div class="count"><b id="nR">0</b><span>dépôts publics lus</span></div>
-    </div>
-  </div>
-  <p class="meta" id="meta"></p>
-  <p class="install" id="install" hidden>Pour l’installer : bouton Partager de Safari, puis « Sur l’écran d’accueil ».</p>
-
-  <div class="banner" id="banner" hidden>
-    <p><b>Mise à jour en direct indisponible ici.</b> Cet affichage ne peut pas joindre api.github.com (claude.ai bloque les appels réseau des pages) : vous voyez le dernier relevé enregistré. Téléchargez l’appli (un seul fichier HTML) et ouvrez-la dans votre navigateur pour la mise à jour en direct.</p>
-    <button type="button" class="go" id="dl" hidden>Télécharger l’appli</button>
-  </div>
-  <form class="panel form collapsed" id="form">
-    <label>Compte GitHub <small>utilisateur ou organisation</small><input type="text" id="owner" value="clement75000" autocomplete="off" spellcheck="false" required></label>
-    <label>Autres branches à lire <small>séparées par des virgules, ex. dev</small><input type="text" id="branches" spellcheck="false"></label>
-    <div class="checks">
-      <label><input type="checkbox" id="forks"> Forks</label>
-      <label><input type="checkbox" id="archived"> Archivés</label>
-      <label><input type="checkbox" id="auto" checked> Actualiser toutes les 10 min</label>
-    </div>
-    <div class="actions">
-      <button class="go" id="go" type="submit">Mettre à jour</button>
+    <div class="topbtns">
+      <button type="button" class="go" id="go" disabled>Mettre à jour</button>
       <button type="button" id="stop" hidden>Arrêter</button>
-      <button type="button" id="cfg" class="cfg" aria-expanded="false" aria-controls="form">Réglages</button>
-      <div class="bar" aria-hidden="true"><i id="prog"></i></div>
-      <span class="status" id="status" role="status"></span>
+      <button type="button" id="openCfg" aria-haspopup="dialog">Réglages</button>
     </div>
-  </form>
-</div></section>
-
-<div class="tools"><div class="wrap">
-  <input type="search" id="q" placeholder="Rechercher un nom, une description, un outil… ( / )" aria-label="Rechercher">
-  <div class="seg" role="group" aria-label="Type">
-    <button type="button" data-k="all" aria-pressed="true">Tous</button>
-    <button type="button" data-k="agent" aria-pressed="false">Agents</button>
-    <button type="button" data-k="skill" aria-pressed="false">Skills</button>
   </div>
+  <div class="wrap">
+    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+    <p class="status" id="status" role="status"></p>
+    <div class="banner" id="banner" hidden>
+      <p><b>Mise à jour en direct indisponible ici.</b> Cet affichage ne peut pas joindre api.github.com (claude.ai bloque les appels réseau des pages) : vous voyez le dernier relevé enregistré.</p>
+      <button type="button" class="go" id="dl" hidden>Télécharger l’appli</button>
+    </div>
+    <p class="install" id="install" hidden>Pour l’installer : bouton Partager de Safari, puis « Sur l’écran d’accueil ».</p>
+  </div>
+  <nav class="tabs" aria-label="Sections">
+    <div class="wrap tabrow">
+      <a href="#apercu" data-tab="apercu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Aperçu</a>
+      <a href="#activite" data-tab="activite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Activité</a>
+      <a href="#travaux" data-tab="travaux"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg><span class="long">Issues et PR</span><span class="short">Travaux</span></a>
+      <a href="#ci" data-tab="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>CI</a>
+      <a href="#skills" data-tab="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M7 7V5h10v2M8 12h8M8 15h5"/></svg><span class="long">Agents et skills</span><span class="short">Skills</span></a>
+    </div>
+  </nav>
+</header>
+
+<div class="filters"><div class="wrap filterrow">
   <select id="repoSel" aria-label="Dépôt"><option value="">Tous les dépôts</option></select>
-  <button type="button" id="cpMd">Copier en Markdown</button>
-  <button type="button" id="cpJson">Copier en JSON</button>
+  <input type="search" id="q" placeholder="Rechercher… ( / )" aria-label="Rechercher">
+  <div class="seg" id="seg" role="group" aria-label="Filtre"></div>
 </div></div>
 
-<main class="band" style="padding-top:8px"><div class="wrap">
-  <div id="list"></div>
+<main class="wrap views">
+  <section data-view="apercu" aria-label="Aperçu">
+    <div class="kpis" id="kpis"></div>
+    <h2 class="sec">À surveiller</h2>
+    <ul class="alerts" id="alerts"></ul>
+    <h2 class="sec">Dépôts</h2>
+    <div class="repos" id="repos"></div>
+  </section>
+  <section data-view="activite" aria-label="Activité" hidden><div id="feed"></div></section>
+  <section data-view="travaux" aria-label="Issues et PR" hidden><div id="work"></div></section>
+  <section data-view="ci" aria-label="CI" hidden><div id="cilist"></div></section>
+  <section data-view="skills" aria-label="Agents et skills" hidden>
+    <div class="row end"><button type="button" id="cpMd">Copier en Markdown</button><button type="button" id="cpJson">Copier en JSON</button></div>
+    <div id="cat"></div>
+  </section>
   <div class="side" id="side"></div>
-</div></main>
+</main>
+
+<dialog id="cfg" aria-labelledby="cfgT">
+  <form method="dialog" id="cfgForm" class="cfgform">
+    <h2 id="cfgT">Réglages</h2>
+    <label>Compte GitHub <small>utilisateur ou organisation ; seuls ses dépôts publics sont suivis</small><input type="text" id="owner" value="clement75000" autocomplete="off" spellcheck="false" required></label>
+    <label>Autres branches pour les agents et skills <small>séparées par des virgules, ex. dev</small><input type="text" id="branches" spellcheck="false"></label>
+    <label>Actualisation automatique
+      <select id="every"><option value="5">Toutes les 5 min</option><option value="15" selected>Toutes les 15 min</option><option value="30">Toutes les 30 min</option><option value="0">Jamais</option></select></label>
+    <label>Jeton GitHub, facultatif <small>sans jeton : 60 requêtes/heure, assez pour quelques dépôts. Un jeton sans aucune permission suffit pour passer à 5 000/heure. Gardé seulement sur cet appareil.</small><input type="password" id="token" autocomplete="off" spellcheck="false"></label>
+    <div class="checks">
+      <label><input type="checkbox" id="forks"> Inclure les forks</label>
+      <label><input type="checkbox" id="archived"> Inclure les dépôts archivés</label>
+    </div>
+    <div class="row">
+      <button class="go" value="save" id="save">Enregistrer et mettre à jour</button>
+      <button value="cancel" formnovalidate>Fermer</button>
+      <button type="button" id="clear">Effacer les données locales</button>
+    </div>
+  </form>
+</dialog>
 
 <script src="core.js"></script>
+<script src="monitor.js"></script>
 <script src="snapshot.js"></script>
-<script>
-{
-  const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
-  let data = window.SNAPSHOT || { repos: [], items: [] };
-  let source = window.SNAPSHOT ? 'snapshot' : 'none';
-  let kind = 'all';
-  let stopFlag = false;
-
-  try { const saved = JSON.parse(store.get('rs.last') || 'null'); if (saved && saved.items) { data = saved; source = 'local'; } } catch {}
-  for (const k of ['owner', 'branches']) { const v = store.get('rs.' + k); if (v != null) $(k).value = v; }
-  $('auto').checked = store.get('rs.auto') !== '0';
-
-  const items = () => data.items.filter((i) => i.kind === 'agent' || i.kind === 'skill');
-
-  function highlight(text, q) {
-    const t = esc(text);
-    if (!q) return t;
-    const re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
-    return t.replace(re, '<mark>$1</mark>');
-  }
-
-  function filtered() {
-    const q = $('q').value.trim().toLowerCase();
-    const repo = $('repoSel').value;
-    return items().filter((i) =>
-      (kind === 'all' || i.kind === kind) && (!repo || i.repo === repo) &&
-      (!q || [i.name, i.description, i.path, i.scope, i.model, ...(i.tools || [])].join(' ').toLowerCase().includes(q)));
-  }
-
-  function card(i, n, q) {
-    const chips = [i.scope, (i.branches || [i.branch]).length > 1 ? 'branches ' + i.branches.join(', ') + (i.differs ? ' (versions différentes)' : '') : 'branche ' + i.branch, i.model && 'modèle ' + i.model, ...(i.tools || []).slice(0, 8)]
-      .filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('');
-    return '<article class="card" id="c' + n + '">' +
-      '<div class="top"><h3>' + highlight(i.name, q) + '</h3><span class="kind ' + i.kind + '">' + (i.kind === 'agent' ? 'Agent' : 'Skill') + '</span></div>' +
-      (i.description ? '<p class="desc">' + highlight(i.description, q) + '</p>' : '<p class="desc" style="color:var(--mute)">Pas de description.</p>') +
-      '<div class="chips">' + chips + '</div>' +
-      '<div class="path">' + esc(i.path) + '</div>' +
-      '<div class="row"><a href="' + esc(i.url) + '" target="_blank" rel="noopener">Ouvrir sur GitHub</a>' +
-      '<button type="button" data-more="' + n + '" aria-expanded="false">Voir le contenu</button></div></article>';
-  }
-
-  let shown = [];
-  function render() {
-    const all = items();
-    $('nA').textContent = all.filter((i) => i.kind === 'agent').length;
-    $('nS').textContent = all.filter((i) => i.kind === 'skill').length;
-    $('nR').textContent = data.repos.filter((r) => r.ok).length;
-    const when = data.scannedAt ? new Date(data.scannedAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : '';
-    $('meta').textContent = source === 'none' ? 'Aucun scan pour l’instant.' :
-      (source === 'snapshot' ? 'Relevé enregistré dans la page' : source === 'live' ? 'Mis à jour en direct' : 'Dernier relevé de ce navigateur') + (when ? ', ' + when : '') + '. Branches lues : ' + (data.repos.find((r) => r.ok)?.branches || []).join(', ') + '.';
-
-    const sel = $('repoSel'), cur = sel.value;
-    const repos = [...new Set(all.map((i) => i.repo))].sort();
-    sel.innerHTML = '<option value="">Tous les dépôts (' + repos.length + ')</option>' + repos.map((r) => '<option' + (r === cur ? ' selected' : '') + '>' + esc(r) + '</option>').join('');
-
-    const q = $('q').value.trim();
-    shown = filtered();
-    if (!shown.length) {
-      $('list').innerHTML = '<div class="empty">' + (all.length ? 'Aucun résultat pour ces filtres.' : 'Lancez un scan pour remplir le catalogue.') + '</div>';
-    } else {
-      const groups = new Map();
-      shown.forEach((i, n) => { if (!groups.has(i.repo)) groups.set(i.repo, []); groups.get(i.repo).push([i, n]); });
-      $('list').innerHTML = [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([repo, list]) => {
-        const r = data.repos.find((x) => x.repo === repo) || {};
-        const a = list.filter(([i]) => i.kind === 'agent').length, s = list.length - a;
-        list.sort((x, y) => x[0].kind.localeCompare(y[0].kind) || x[0].name.localeCompare(y[0].name));
-        return '<section class="drawer"><header><h2><a href="https://github.com/' + esc(repo) + '" target="_blank" rel="noopener">' + esc(repo) + '</a></h2>' +
-          '<span class="n">' + (r.private ? 'privé · ' : '') + a + ' agent' + (a > 1 ? 's' : '') + ' · ' + s + ' skill' + (s > 1 ? 's' : '') + '</span></header>' +
-          '<div class="cards">' + list.map(([i, n]) => card(i, n, q)).join('') + '</div></section>';
-      }).join('');
-    }
-
-    const withItems = new Set(all.map((i) => i.repo));
-    const none = data.repos.filter((r) => r.ok && !withItems.has(r.repo)).map((r) => r.repo);
-    const bad = data.repos.filter((r) => !r.ok);
-    const warns = data.items.filter((i) => i.kind === 'warning');
-    $('side').innerHTML =
-      (none.length ? '<p><b>Sans agent ni skill :</b> ' + none.map(esc).join(', ') + '</p>' : '') +
-      (bad.length ? '<p><b>Non lus :</b></p><ul>' + bad.map((r) => '<li>' + esc(r.repo) + ' — ' + esc(r.error) + '</li>').join('') + '</ul>' : '') +
-      (warns.length ? '<ul>' + warns.map((w) => '<li>' + esc(w.repo) + ' (' + esc(w.branch) + ') : ' + esc(w.text) + '</li>').join('') + '</ul>' : '');
-  }
-
-  $('list').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-more]');
-    if (!b) return;
-    const c = $('c' + b.dataset.more), open = b.getAttribute('aria-expanded') === 'true';
-    b.setAttribute('aria-expanded', String(!open));
-    b.textContent = open ? 'Voir le contenu' : 'Masquer le contenu';
-    c.classList.toggle('full', !open);
-    const pre = c.querySelector('pre');
-    if (open) pre?.remove();
-    else { const p = document.createElement('pre'); p.textContent = shown[Number(b.dataset.more)].body || '(vide)'; c.insertBefore(p, c.querySelector('.path')); }
-  });
-  $('q').addEventListener('input', render);
-  $('repoSel').addEventListener('change', render);
-  document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
-    kind = b.dataset.k;
-    document.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    render();
-  }));
-  document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $('q').focus(); } });
-
-  async function copy(btn, text) {
-    const label = btn.textContent;
-    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copié'; } catch { btn.textContent = 'Copie refusée'; }
-    setTimeout(() => { btn.textContent = label; }, 1600);
-  }
-  $('cpJson').addEventListener('click', (e) => copy(e.currentTarget, JSON.stringify(filtered().map(({ body, ...rest }) => rest), null, 2)));
-  $('cpMd').addEventListener('click', (e) => {
-    const rows = filtered().map((i) => '| ' + [i.kind === 'agent' ? 'Agent' : 'Skill', '[' + i.name + '](' + i.url + ')', i.repo, (i.description || '').replace(/\|/g, '\\|').replace(/\s+/g, ' ')].join(' | ') + ' |');
-    copy(e.currentTarget, '| Type | Nom | Dépôt | Description |\n|---|---|---|---|\n' + rows.join('\n'));
-  });
-
-  // ---------- Live scan of public repositories (GitHub REST API, no token) ----------
-  function setStatus(t, err) { $('status').textContent = t; $('status').className = 'status' + (err ? ' err' : ''); }
-  // Conditional requests: a 304 answer does not count against GitHub's 60 requests/hour limit.
-  let etags = {};
-  try { etags = JSON.parse(store.get('rs.etags') || '{}'); } catch {}
-  function makeApi() {
-    let remaining = '?';
-    async function call(path, accept) {
-      if (stopFlag) throw Object.assign(new Error('Mise à jour arrêtée.'), { status: -1 });
-      const key = accept.slice(-4) + path, cached = etags[key];
-      const headers = { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' };
-      if (cached) headers['If-None-Match'] = cached.e;
-      let res;
-      try { res = await fetch('https://api.github.com' + path, { headers, cache: 'no-store' }); }
-      catch { throw Object.assign(new Error('Connexion à api.github.com impossible.'), { status: 0, fatal: true }); }
-      remaining = res.headers.get('x-ratelimit-remaining') ?? remaining;
-      if (res.status === 304 && cached) return cached.b;
-      if (res.ok) {
-        const body = accept.includes('raw') ? await res.text() : await res.json();
-        const e = res.headers.get('etag');
-        if (e && JSON.stringify(body).length < 60000) etags[key] = { e, b: body };
-        return body;
-      }
-      if ((res.status === 403 || res.status === 429) && remaining === '0') {
-        const reset = new Date(Number(res.headers.get('x-ratelimit-reset')) * 1000).toLocaleTimeString('fr-FR', { timeStyle: 'short' });
-        throw Object.assign(new Error('Limite GitHub de 60 requêtes/heure atteinte, reprise à ' + reset + '.'), { status: 429, fatal: true });
-      }
-      if (res.status === 404 && /^\/users\/[^/]+$/.test(path)) throw Object.assign(new Error('Compte GitHub introuvable.'), { status: 404, fatal: true });
-      throw Object.assign(new Error('GitHub a répondu ' + res.status), { status: res.status });
-    }
-    return { json: (p) => call(p, 'application/vnd.github+json'), raw: (p) => call(p, 'application/vnd.github.raw'), left: () => remaining };
-  }
-  async function listPublicRepos(api, owner) {
-    const u = await api.json('/users/' + encodeURIComponent(owner));
-    const base = u.type === 'Organization' ? '/orgs/' + encodeURIComponent(owner) + '/repos?type=public' : '/users/' + encodeURIComponent(owner) + '/repos?type=owner';
-    const out = [];
-    for (let page = 1; page < 30; page++) {
-      const batch = await api.json(base + '&sort=pushed&per_page=100&page=' + page);
-      out.push(...batch);
-      if (batch.length < 100) break;
-    }
-    return out.filter((r) => !r.private && r.visibility !== 'private');
-  }
-
-  let busy = false, live = false, timer = 0;
-  async function update() {
-    if (busy) return;
-    const owner = $('owner').value.trim();
-    if (!owner) { setStatus('Indiquez un compte GitHub.', true); return; }
-    const extra = $('branches').value.split(',').map((s) => s.trim()).filter(Boolean);
-    store.set('rs.owner', owner); store.set('rs.branches', $('branches').value.trim());
-    busy = true; stopFlag = false; $('go').disabled = true; $('stop').hidden = false; $('prog').style.width = '0';
-    const api = makeApi();
-    const result = { scannedAt: new Date().toISOString(), owner, repos: [], items: [] };
-    try {
-      setStatus('Liste des dépôts publics…');
-      const repos = (await listPublicRepos(api, owner)).filter((r) => ($('forks').checked || !r.fork) && ($('archived').checked || !r.archived));
-      let done = 0;
-      await RepoScan.pool(repos, 3, async (r) => {
-        const branches = [r.default_branch, ...extra.filter((b) => b !== r.default_branch)];
-        try {
-          const found = r.size === 0 ? [] : await RepoScan.scanRepo(api, r.owner.login, r.name, branches);
-          result.items.push(...found);
-          result.repos.push({ repo: r.full_name, private: false, branches, ok: true });
-        } catch (err) {
-          if (err.fatal || err.status === -1) throw err;
-          result.repos.push({ repo: r.full_name, ok: false, error: err.message });
-        }
-        done++;
-        $('prog').style.width = (100 * done / repos.length) + '%';
-        setStatus(done + ' / ' + repos.length + ' · ' + r.full_name);
-      });
-      data = result; source = 'live';
-      store.set('rs.last', JSON.stringify(result));
-      try { store.set('rs.etags', JSON.stringify(etags)); } catch {}
-      $('prog').style.width = '100%';
-      setStatus('À jour à ' + new Date().toLocaleTimeString('fr-FR', { timeStyle: 'short' }) + ' · ' + repos.length + ' dépôts publics · requêtes GitHub restantes : ' + api.left() + '/60');
-      render();
-    } catch (err) {
-      setStatus(err.message, true);
-    } finally {
-      busy = false; $('go').disabled = !live; $('stop').hidden = true;
-    }
-  }
-  function schedule() {
-    clearInterval(timer);
-    store.set('rs.auto', $('auto').checked ? '1' : '0');
-    if (live && $('auto').checked) timer = setInterval(() => { if (!document.hidden) update(); }, 10 * 60 * 1000);
-  }
-  $('form').addEventListener('submit', (e) => { e.preventDefault(); update(); });
-  $('stop').addEventListener('click', () => { stopFlag = true; });
-  $('cfg').addEventListener('click', (e) => {
-    const open = $('form').classList.toggle('collapsed') === false;
-    e.currentTarget.setAttribute('aria-expanded', String(open));
-  });
-  $('auto').addEventListener('change', schedule);
-  document.addEventListener('visibilitychange', () => {
-    if (live && !document.hidden && $('auto').checked && Date.now() - Date.parse(data.scannedAt || 0) > 10 * 60 * 1000) update();
-  });
-
-  // Self-contained copy of this app (scripts and latest data inlined), for viewers where the network is blocked.
-  async function standalone() {
-    const [html, core] = await Promise.all(['index.html', 'core.js'].map((f) => fetch(f).then((r) => { if (!r.ok) throw new Error(f); return r.text(); })));
-    const snap = 'window.SNAPSHOT = ' + JSON.stringify(data).replace(/</g, '\\u003c') + ';';
-    return html
-      .replace('<script src="core.js"><\/script>', () => '<script>' + core.replace(/<\/script/gi, '<\\/script') + '<\/script>')
-      .replace('<script src="snapshot.js"><\/script>', () => '<script>' + snap + '<\/script>');
-  }
-  async function offerDownload() {
-    const dl = await (window.claude?.use?.('downloads') ?? null);
-    if (!dl) return;
-    $('dl').hidden = false;
-    $('dl').addEventListener('click', async (e) => {
-      const b = e.currentTarget, label = b.textContent;
-      try { await dl.save({ filename: 'agents-skills-github.html', data: await standalone() }); b.textContent = 'Téléchargé'; }
-      catch { b.textContent = 'Téléchargement annulé'; }
-      setTimeout(() => { b.textContent = label; }, 2000);
-    });
-  }
-
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/claude|anthropic/.test(location.hostname)) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
-  }
-  const standaloneMode = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  if (standaloneMode) document.documentElement.style.setProperty('--st', '1');
-  if (!standaloneMode && /iPhone|iPad|iPod/.test(navigator.userAgent) && location.protocol === 'https:') $('install').hidden = false;
-
-  // Live mode when the browser may reach api.github.com (rate_limit does not use the quota).
-  (async () => {
-    try {
-      const r = await fetch('https://api.github.com/rate_limit', { cache: 'no-store' });
-      live = r.ok || r.status === 403;
-    } catch { live = false; }
-    $('go').disabled = !live;
-    if (live) { update(); schedule(); }
-    else { $('banner').hidden = false; setStatus('Mise à jour en direct indisponible dans cet affichage.', true); offerDownload(); }
-  })();
-
-  render();
-}
-</script>
+<script src="app.js"></script>
 </body>
 </html>

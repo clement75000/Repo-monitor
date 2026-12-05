@@ -1,7 +1,7 @@
 {
-  "name": "Agents et skills GitHub",
-  "short_name": "Skills",
-  "description": "Liste en direct les agents et skills Claude Code des dépôts GitHub publics.",
+  "name": "Monitoring de mes dépôts",
+  "short_name": "Dépôts",
+  "description": "Surveille les dépôts GitHub publics : CI, activité, issues et PR, agents et skills Claude Code.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
@@ -9,8 +9,21 @@
   "background_color": "#06222e",
   "theme_color": "#06222e",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

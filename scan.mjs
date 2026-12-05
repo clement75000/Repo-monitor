@@ -1,13 +1,14 @@
-// Usage: node scan.mjs owner/repo[,...] [--branches dev,main] > snapshot.js
-// Uses the GitHub CLI (`gh api`) for authentication. Writes window.SNAPSHOT = {...}.
+// Builds snapshot.js (the data shown before the first live update) with the GitHub CLI.
+// Usage: node scan.mjs owner/repo[,owner/repo2...] [--branches dev] > snapshot.js
 import { execFileSync } from 'node:child_process';
 import './core.js';
+import './monitor.js';
 
-const { scanRepo } = globalThis.RepoScan;
+const { Monitor } = globalThis;
 const args = process.argv.slice(2);
 const bi = args.indexOf('--branches');
-const extra = bi >= 0 ? args.splice(bi, 2)[1].split(',').filter(Boolean) : [];
-const repos = (args[0] || '').split(',').filter(Boolean);
+const branches = bi >= 0 ? args.splice(bi, 2)[1].split(',').filter(Boolean) : [];
+const names = (args[0] || '').split(',').filter(Boolean);
 
 function gh(path, raw) {
   try {
@@ -16,23 +17,25 @@ function gh(path, raw) {
     return execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     const m = /HTTP (\d{3})/.exec(String(e.stderr));
-    throw Object.assign(new Error(String(e.stderr)), { status: m ? Number(m[1]) : 0 });
+    throw Object.assign(new Error('GitHub a répondu ' + (m ? m[1] : '?')), { status: m ? Number(m[1]) : 0 });
   }
 }
 const api = { json: async (p) => JSON.parse(gh(p)), raw: async (p) => gh(p, true) };
 
-const result = { scannedAt: new Date().toISOString(), repos: [], items: [] };
-for (const full of repos) {
-  const [owner, repo] = full.split('/');
+const repos = [];
+let events = [];
+const now = Date.now();
+for (const full of names) {
   try {
-    const meta = await api.json(`/repos/${owner}/${repo}`);
+    const meta = await api.json('/repos/' + full);
     if (meta.private) continue; // public repositories only
-    const branches = [meta.default_branch, ...extra.filter((b) => b !== meta.default_branch)];
-    const items = await scanRepo(api, owner, repo, branches);
-    result.repos.push({ repo: full, private: false, branches, ok: true });
-    result.items.push(...items);
+    repos.push({ ...(await Monitor.repoDetail(api, meta, undefined, { branches, now })), ok: true });
+    try { events.push(...(await api.json('/repos/' + full + '/events?per_page=100')).map(Monitor.describeEvent)); } catch {}
   } catch (e) {
-    result.repos.push({ repo: full, ok: false, error: e.status === 403 || e.status === 404 ? 'Accès refusé' : 'Erreur ' + e.status });
+    repos.push({ full_name: full, name: full.split('/')[1], url: 'https://github.com/' + full, ok: false, error: 'pas lu dans ce relevé (lu par la mise à jour en direct)' });
   }
 }
-process.stdout.write('window.SNAPSHOT = ' + JSON.stringify(result).replace(/</g, '\\u003c') + ';\n');
+events.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+const owner = names[0] ? names[0].split('/')[0] : '';
+const snap = { owner, ownerType: 'User', scannedAt: new Date(now).toISOString(), repos, events };
+process.stdout.write('window.SNAPSHOT = ' + JSON.stringify(snap).replace(/</g, '\\u003c') + ';\n');
