@@ -222,7 +222,7 @@
         const n = (t.issue || t.pr);
         const merged = t.events.some((e) => e.kind === 'merge');
         const ciBad = t.events.find((e) => e.kind === 'run' && e.lamp === 'bad');
-        const status = t.open === 'issue' ? (!t.pr ? ['warn', 'Issue ouverte'] : merged ? ['ok', 'Corrigé sur ' + ((t.events.find((e) => e.kind === 'merge' && / → /.test(e.detail || '')) || {}).detail || ' → dev').split(' → ')[1] + ', issue ouverte'] : ['act', 'Correctif proposé'])
+        const status = t.open === 'issue' ? (!t.pr ? ['warn', 'Issue ouverte'] : merged ? ['ok', 'Corrigé sur ' + ((t.events.find((e) => e.kind === 'merge' && / → /.test(e.detail || '')) || {}).detail || ' → dev').split(' → ')[1], 'Le correctif est fusionné ; l’issue reste ouverte jusqu’à la prochaine version.'] : ['act', 'Correctif proposé'])
           : t.open === 'pr' ? ['act', 'PR à relire'] : merged ? ['ok', 'Fusionné'] : t.events.some((e) => / fermée$/.test(e.text)) ? ['none', 'Fermé'] : ['none', 'En cours'];
         const isNew = seenAt && t.at > seenAt;
         const steps = t.events.slice(0, 6).map((e) => '<li><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a><time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(ago(e.at)) + '</time></li>').join('');
@@ -230,7 +230,7 @@
         const route = (t.events.find((e) => (e.kind === 'pr' || e.kind === 'merge') && / → /.test(e.detail || '')) || {}).detail;
         const title = t.title ? t.title.replace(/^\[In-app report\]\s*/, '') : t.pr ? 'PR #' + t.pr + (route ? ' : ' + route : '') : 'Sujet #' + n;
         return '<article class="thread' + (isNew ? ' new' : '') + '"><div class="hd"><div><small>' + esc(t.repo.split('/')[1]) + ' · ' + (t.issue ? 'issue #' + t.issue : '') + (t.issue && t.pr ? ' → ' : '') + (t.pr ? 'PR #' + t.pr : '') + '</small><h3>' + (isNew ? '<span class="newtag">Nouveau</span>' : '') + esc(title) + '</h3></div>' +
-          '<span class="pill ' + status[0] + '">' + esc(status[1]) + '</span></div>' +
+          '<span class="pill ' + status[0] + '"' + (status[2] ? ' title="' + esc(status[2]) + '"' : '') + '>' + esc(status[1]) + '</span></div>' +
           (ciBad ? '<p class="warnline"><span class="lamp bad" aria-hidden="true"></span>' + esc(ciBad.text) + '</p>' : '') +
           '<ol class="steps">' + steps + more + '</ol></article>';
       }).join('') + '</div>';

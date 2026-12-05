@@ -226,6 +226,9 @@ button.cib{border:0;min-height:0;cursor:pointer}
 .thread{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
 .thread.new{border-color:color-mix(in srgb,var(--acc) 50%,var(--line))}
 .thread .hd{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
+.thread .hd>div{flex:1;min-width:0}.thread .hd .pill{flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis}
+.thread small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.thread h3{overflow-wrap:anywhere}
+.pill{max-width:100%}
 .thread small{color:var(--mute);font-size:12px}
 .thread h3{font:600 15px/1.35 Inter,sans-serif;letter-spacing:0;margin-top:2px}
 .warnline{margin:0;font-size:13px;color:var(--bad);display:flex;gap:8px;align-items:center}
