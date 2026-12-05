@@ -40,7 +40,7 @@
   /** CI state of a repository: latest run per workflow on the default branch. */
   function ciState(repo, runs) {
     if (!runs) return { state: 'unknown', label: 'CI inconnue' };
-    if (!runs.length) return { state: 'none', label: 'Pas de CI', runs: [] };
+    if (!runs.length) return { state: 'none', label: 'No CI', runs: [] };
     // Latest run of each workflow triggered by pushes, schedules or by hand (not by PRs),
     // on the default branch when it has one, else on whichever branch ran last.
     const base = runs.filter((r) => r.event !== 'pull_request' && r.event !== 'pull_request_target');
@@ -48,15 +48,15 @@
     for (const r of base.filter((x) => x.branch === repo.default_branch)) if (!latest.has(r.name)) latest.set(r.name, r);
     for (const r of base) if (!latest.has(r.name)) latest.set(r.name, r);
     const list = [...latest.values()];
-    if (!list.length) return { state: 'none', label: 'CI seulement sur les PR', runs: [] };
+    if (!list.length) return { state: 'none', label: 'CI on PRs only', runs: [] };
     if (list.some((r) => r.status !== 'completed')) return { state: 'running', label: 'CI en cours', runs: list };
     const bad = list.filter((r) => ['failure', 'timed_out', 'startup_failure'].includes(r.conclusion));
-    if (bad.length) return { state: 'fail', label: 'CI en échec', runs: list, failing: bad };
-    if (list.some((r) => r.conclusion === 'cancelled')) return { state: 'warn', label: 'CI annulée', runs: list };
+    if (bad.length) return { state: 'fail', label: 'CI failing', runs: list, failing: bad };
+    if (list.some((r) => r.conclusion === 'cancelled')) return { state: 'warn', label: 'CI cancelled', runs: list };
     return { state: 'ok', label: 'CI OK', runs: list };
   }
 
-  const ACTIONS = { opened: 'ouverte', closed: 'fermée', reopened: 'rouverte', labeled: 'étiquetée', unlabeled: 'désétiquetée', assigned: 'assignée', unassigned: 'désassignée', edited: 'modifiée', synchronize: 'mise à jour', ready_for_review: 'prête pour revue', converted_to_draft: 'repassée en brouillon' };
+  const ACTIONS = { opened: 'opened', closed: 'closed', reopened: 'reopened', labeled: 'labelled', unlabeled: 'unlabelled', assigned: 'assigned', unassigned: 'unassigned', edited: 'edited', synchronize: 'updated', ready_for_review: 'ready for review', converted_to_draft: 'converted to draft' };
 
   /** One line per public event, in French. */
   function describeEvent(e) {
@@ -68,47 +68,47 @@
       case 'PushEvent': {
         const commits = p.commits || [];
         const n = p.size || p.distinct_size || commits.length;
-        return { ...base, kind: 'push', text: n ? n + ' commit' + (n > 1 ? 's' : '') + ' poussé' + (n > 1 ? 's' : '') + ' sur ' + ref : 'Push sur ' + ref,
+        return { ...base, kind: 'push', text: n ? n + ' commit' + (n > 1 ? 's' : '') + ' pushed to ' + ref : 'Push to ' + ref,
           detail: commits.slice(-3).reverse().map((c) => (c.message || '').split('\n')[0]).join(' · '),
           url: p.before && p.head && !/^0+$/.test(p.before) ? 'https://github.com/' + repo + '/compare/' + p.before.slice(0, 12) + '...' + p.head.slice(0, 12) : p.head ? 'https://github.com/' + repo + '/commit/' + p.head : base.url + '/commits/' + ref };
       }
       case 'PullRequestEvent': {
         const pr = p.pull_request || {};
         const merged = p.action === 'merged' || (p.action === 'closed' && pr.merged);
-        const act = merged ? 'fusionnée' : ACTIONS[p.action] || p.action;
+        const act = merged ? 'merged' : ACTIONS[p.action] || p.action;
         const n = pr.number || p.number;
         const head = pr.head && pr.head.ref, into = pr.base && pr.base.ref;
-        return { ...base, kind: merged ? 'merge' : 'pr', number: n, branch: head || undefined, text: 'PR #' + n + ' ' + act + (p.action === 'labeled' && p.label ? ' « ' + p.label.name + ' »' : ''),
+        return { ...base, kind: merged ? 'merge' : 'pr', act: merged ? 'merged' : p.action, number: n, branch: head || undefined, text: 'PR #' + n + ' ' + act + (p.action === 'labeled' && p.label ? ' “' + p.label.name + '”' : ''),
           detail: pr.title || (head ? head + (into ? ' → ' + into : '') : ''), url: pr.html_url || 'https://github.com/' + repo + '/pull/' + n };
       }
       case 'PullRequestReviewEvent': {
         const pr = p.pull_request || {};
-        return { ...base, kind: 'pr', text: 'Revue sur la PR #' + pr.number, detail: pr.title || '', url: (p.review && p.review.html_url) || pr.html_url || base.url };
+        return { ...base, kind: 'pr', text: 'Review on PR #' + pr.number, detail: pr.title || '', url: (p.review && p.review.html_url) || pr.html_url || base.url };
       }
       case 'PullRequestReviewCommentEvent':
       case 'IssueCommentEvent': {
         const it = p.issue || p.pull_request || {};
-        return { ...base, kind: 'comment', text: 'Commentaire sur #' + it.number, detail: it.title || '', url: (p.comment && p.comment.html_url) || it.html_url || base.url };
+        return { ...base, kind: 'comment', number: it.number, text: 'Comment on #' + it.number, detail: it.title || '', url: (p.comment && p.comment.html_url) || it.html_url || base.url };
       }
       case 'IssuesEvent': {
         const it = p.issue || {};
         const act = ACTIONS[p.action] || p.action;
-        return { ...base, kind: 'issue', number: it.number, text: 'Issue #' + it.number + ' ' + act + (p.action === 'labeled' && p.label ? ' « ' + p.label.name + ' »' : ''), detail: it.title || '', url: it.html_url || 'https://github.com/' + repo + '/issues/' + it.number };
+        return { ...base, kind: 'issue', act: p.action, number: it.number, text: 'Issue #' + it.number + ' ' + act + (p.action === 'labeled' && p.label ? ' “' + p.label.name + '”' : ''), detail: it.title || '', url: it.html_url || 'https://github.com/' + repo + '/issues/' + it.number };
       }
       case 'CreateEvent':
-        return { ...base, kind: 'branch', text: p.ref_type === 'repository' ? 'Dépôt créé' : (p.ref_type === 'tag' ? 'Tag ' : 'Branche ') + ref + ' créée', url: base.url };
+        return { ...base, kind: 'branch', branch: p.ref_type === 'branch' ? ref : undefined, text: p.ref_type === 'repository' ? 'Repository created' : (p.ref_type === 'tag' ? 'Tag ' : 'Branch ') + ref + ' created', url: base.url };
       case 'DeleteEvent':
-        return { ...base, kind: 'branch', text: (p.ref_type === 'tag' ? 'Tag ' : 'Branche ') + ref + ' supprimée' };
+        return { ...base, kind: 'branch', branch: p.ref_type === 'branch' ? ref : undefined, text: (p.ref_type === 'tag' ? 'Tag ' : 'Branch ') + ref + ' deleted' };
       case 'ReleaseEvent': {
         const rel = p.release || {};
-        return { ...base, kind: 'release', text: 'Version ' + (rel.tag_name || '') + ' publiée', detail: rel.name || '', url: rel.html_url || base.url + '/releases' };
+        return { ...base, kind: 'release', text: 'Release ' + (rel.tag_name || '') + ' published', detail: rel.name || '', url: rel.html_url || base.url + '/releases' };
       }
       case 'WatchEvent':
-        return { ...base, kind: 'star', text: 'Nouvelle étoile' };
+        return { ...base, kind: 'star', text: 'New star' };
       case 'ForkEvent':
-        return { ...base, kind: 'star', text: 'Dépôt forké', detail: (p.forkee && p.forkee.full_name) || '', url: (p.forkee && p.forkee.html_url) || base.url };
+        return { ...base, kind: 'star', text: 'Repository forked', detail: (p.forkee && p.forkee.full_name) || '', url: (p.forkee && p.forkee.html_url) || base.url };
       case 'PublicEvent':
-        return { ...base, kind: 'branch', text: 'Dépôt rendu public' };
+        return { ...base, kind: 'branch', text: 'Repository made public' };
       default:
         return { ...base, kind: 'other', text: e.type.replace(/Event$/, '') };
     }
@@ -137,7 +137,7 @@
         out.items = await root.RepoScan.scanRepo(api, repo.owner, repo.name, branches, (b, paths) => { if (b === repo.default_branch) out.files = filesOf(paths); });
         out.fetched.items = now;
       }
-      catch (e) { if (e.fatal) throw e; out.items = (prev && prev.items) || []; out.errors.push('agents et skills : ' + e.message); }
+      catch (e) { if (e.fatal) throw e; out.items = (prev && prev.items) || []; out.errors.push('agents and skills: ' + e.message); }
     }
     out.branchKey = branchKey;
 
@@ -149,7 +149,7 @@
       try {
         const list = await api.json(base + '/issues?state=open&per_page=100&sort=updated');
         out.issues = list.map((i) => pickIssue(i, repo.full_name)); out.fetched.issues = now;
-      } catch (e) { if (e.fatal) throw e; out.issues = (prev && prev.issues) || []; out.errors.push('issues : ' + e.message); }
+      } catch (e) { if (e.fatal) throw e; out.issues = (prev && prev.issues) || []; out.errors.push('issues: ' + e.message); }
     }
 
     // GitHub Actions: runs follow pushes and PRs; refresh while something is running.
@@ -164,7 +164,7 @@
       } catch (e) {
         if (e.fatal) throw e;
         out.runs = (prev && prev.runs) || (e.status === 404 ? [] : null);
-        if (e.status !== 404) out.errors.push('CI : ' + e.message);
+        if (e.status !== 404) out.errors.push('CI: ' + e.message);
       }
     }
     out.ci = ciState(repo, out.runs);
@@ -235,15 +235,15 @@
     const quiet = (r.issues || []).filter((i) => !i.pr && now - Date.parse(i.updated_at) > 30 * day);
     const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
     return [
-      { id: 'desc', label: 'Description du dépôt', ok: !!r.description, detail: r.description ? '' : 'Une phrase qui dit à quoi sert le dépôt.', fix: { label: 'Ajouter', url: gh } },
-      { id: 'readme', label: 'README', ok: f ? f.readme : null, detail: f && !f.readme ? 'Page d’accueil du dépôt : installation, utilisation.' : '', fix: { label: 'Créer', url: gh + '/new/' + r.default_branch + '?filename=README.md' } },
-      { id: 'license', label: 'Licence', ok: !!r.license || (f ? f.license : null), detail: !r.license && f && !f.license ? 'Sans licence, personne n’a le droit de réutiliser le code.' : '', fix: { label: 'Choisir', url: gh + '/community/license/new?branch=' + r.default_branch } },
-      { id: 'ci', label: 'CI configurée', ok: f ? f.workflows > 0 : r.runs ? r.runs.some((x) => x.event !== 'dynamic') : null, detail: f && !f.workflows ? 'Aucun workflow GitHub Actions pour tester chaque changement.' : '', fix: { label: 'Configurer', url: gh + '/actions/new' } },
-      { id: 'protected', label: 'Branche ' + r.default_branch + ' protégée', ok: typeof r.protected === 'boolean' ? r.protected : null, detail: r.protected === false ? 'Rien n’empêche un push direct ou une fusion avec la CI en échec.' : '', fix: { label: 'Protéger', url: gh + '/settings/branches' } },
-      { id: 'deps', label: 'Mises à jour des dépendances', ok: f ? f.deps : null, detail: f && !f.deps ? 'Pas de Dependabot ni Renovate : les failles connues restent.' : '', fix: { label: 'Activer', url: gh + '/new/' + r.default_branch + '?filename=.github/dependabot.yml' } },
-      { id: 'green', label: 'CI au vert', ok: r.runs ? !failing.length : null, detail: failing.length ? (oldFail.length ? 'En échec depuis plus de 7 jours : ' : 'En échec : ') + failing.map((x) => x.name + ' (' + x.branch + ')').join(', ') : '', fix: failing[0] ? { label: 'Voir l’erreur', url: failing[0].url } : null },
-      { id: 'prs', label: 'Aucune PR qui attend', ok: r.issues ? !oldPRs.length : null, detail: oldPRs.length ? plural(oldPRs.length, 'PR') + ' ouverte' + (oldPRs.length > 1 ? 's' : '') + ' depuis plus de 7 jours' : '', fix: oldPRs[0] ? { label: 'Relire', url: oldPRs[0].url } : null },
-      { id: 'issues', label: 'Aucune issue oubliée', ok: r.issues ? !quiet.length : null, detail: quiet.length ? plural(quiet.length, 'issue') + ' sans activité depuis 30 jours' : '', fix: quiet[0] ? { label: 'Voir', url: gh + '/issues?q=is%3Aopen+sort%3Aupdated-asc' } : null },
+      { id: 'desc', label: 'Repository description', ok: !!r.description, detail: r.description ? '' : 'One sentence saying what the repository is for.', fix: { label: 'Add', url: gh } },
+      { id: 'readme', label: 'README', ok: f ? f.readme : null, detail: f && !f.readme ? 'The repository’s home page: how to install and use it.' : '', fix: { label: 'Create', url: gh + '/new/' + r.default_branch + '?filename=README.md' } },
+      { id: 'license', label: 'Licence', ok: !!r.license || (f ? f.license : null), detail: !r.license && f && !f.license ? 'Without a licence, nobody may legally reuse the code.' : '', fix: { label: 'Choose', url: gh + '/community/license/new?branch=' + r.default_branch } },
+      { id: 'ci', label: 'CI set up', ok: f ? f.workflows > 0 : r.runs ? r.runs.some((x) => x.event !== 'dynamic') : null, detail: f && !f.workflows ? 'No GitHub Actions workflow tests each change.' : '', fix: { label: 'Set up', url: gh + '/actions/new' } },
+      { id: 'protected', label: 'Branch ' + r.default_branch + ' protected', ok: typeof r.protected === 'boolean' ? r.protected : null, detail: r.protected === false ? 'Nothing stops a direct push or a merge with failing CI.' : '', fix: { label: 'Protect', url: gh + '/settings/branches' } },
+      { id: 'deps', label: 'Dependency updates', ok: f ? f.deps : null, detail: f && !f.deps ? 'No Dependabot or Renovate: known vulnerabilities stay.' : '', fix: { label: 'Enable', url: gh + '/new/' + r.default_branch + '?filename=.github/dependabot.yml' } },
+      { id: 'green', label: 'CI green', ok: r.runs ? !failing.length : null, detail: failing.length ? (oldFail.length ? 'Failing for more than 7 days: ' : 'Failing: ') + failing.map((x) => x.name + ' (' + x.branch + ')').join(', ') : '', fix: failing[0] ? { label: 'See the error', url: failing[0].url } : null },
+      { id: 'prs', label: 'No PR left waiting', ok: r.issues ? !oldPRs.length : null, detail: oldPRs.length ? plural(oldPRs.length, 'PR') + ' open for more than 7 days' : '', fix: oldPRs[0] ? { label: 'Review', url: oldPRs[0].url } : null },
+      { id: 'issues', label: 'No forgotten issue', ok: r.issues ? !quiet.length : null, detail: quiet.length ? plural(quiet.length, 'issue') + ' with no activity for 30 days' : '', fix: quiet[0] ? { label: 'See', url: gh + '/issues?q=is%3Aopen+sort%3Aupdated-asc' } : null },
     ];
   }
 
@@ -254,7 +254,7 @@
    */
   function threads(events, issues) {
     const branchIssue = (b) => { const m = String(b || '').match(/(?:^|\/)(\d+)(?:[-_]|$)/); return m ? Number(m[1]) : null; };
-    const branchOf = (e) => e.branch || (String(e.detail || '').match(/^(\S+) → \S+$/) || [])[1] || (String(e.text || '').match(/^Push sur (\S+)/) || [])[1] || null;
+    const branchOf = (e) => e.branch || (String(e.detail || '').match(/^(\S+) → \S+$/) || [])[1] || (String(e.text || '').match(/ (?:pushed )?to (\S+)$/) || [])[1] || null;
     const prKey = new Map(), branchKey = new Map();
     const key = (repo, n) => repo + '#' + n;
     // First pass: PRs tell which issue (if any) they belong to.
@@ -282,11 +282,11 @@
       else if ((e.kind === 'pr' || e.kind === 'merge') && num) { const p = prKey.get(key(e.repo, num)); k = p.k; extra = p; }
       else if (e.kind === 'comment' && num) { const p = prKey.get(key(e.repo, num)); k = p ? p.k : key(e.repo, num); }
       else if (e.kind === 'run') {
-        const m = String(e.detail || '').match(/^Fusion de la PR #(\d+)/);
+        const m = String(e.detail || '').match(/^Merge of PR #(\d+)/);
         if (m) { const p = prKey.get(key(e.repo, Number(m[1]))); k = p ? p.k : key(e.repo, Number(m[1])); extra = p || { pr: Number(m[1]) }; }
         else { const b = e.branch; k = branchKey.get(e.repo + '@' + b) || (branchIssue(b) ? key(e.repo, branchIssue(b)) : null); }
       } else if (e.kind === 'push' || e.kind === 'branch') {
-        const b = branchOf(e) || (String(e.text).match(/^Branche (\S+) (créée|supprimée)/) || [])[1];
+        const b = branchOf(e);
         k = (b && (branchKey.get(e.repo + '@' + b) || (branchIssue(b) ? key(e.repo, branchIssue(b)) : null))) || null;
       }
       if (k) add(k, e, extra); else loose.push(e);
@@ -357,31 +357,31 @@
       if (r.ok === false && !r.runs) continue;
       for (const g of ciByBranch(r, r.runs, o.branches) || []) {
         if (!g.failing.length) continue;
-        const run = g.failing[0], names = g.failing.map((x) => '« ' + x.name + ' »').join(', ');
+        const run = g.failing[0], names = g.failing.map((x) => '“' + x.name + '”').join(', ');
         list.push(g.pr
-          ? { level: 'warn', repo: r.full_name, text: 'CI en échec sur une PR (branche ' + run.branch + ')', action: 'Voir l’erreur', url: run.url, at: run.updated_at, detail: names }
-          : { level: 'bad', repo: r.full_name, text: 'CI en échec sur ' + g.branch, action: 'Voir l’erreur', url: run.url, at: run.updated_at, detail: (g.failing.length > 1 ? 'workflows ' : 'workflow ') + names });
+          ? { level: 'warn', repo: r.full_name, text: 'CI failing on a PR (branch ' + run.branch + ')', action: 'See the error', url: run.url, at: run.updated_at, detail: names }
+          : { level: 'bad', repo: r.full_name, text: 'CI failing on ' + g.branch, action: 'See the error', url: run.url, at: run.updated_at, detail: (g.failing.length > 1 ? 'workflows ' : 'workflow ') + names });
       }
       for (const i of r.issues || []) {
         if (i.pr && !i.draft) {
           const d = days(i.created_at);
           list.push({ level: d >= 7 ? 'bad' : d >= 3 ? 'warn' : 'act', repo: r.full_name, kind: 'pr', number: i.number,
-            text: 'PR #' + i.number + ' à relire' + (d >= 1 ? ', ouverte depuis ' + d + ' jour' + (d > 1 ? 's' : '') : ''), action: 'Relire', url: i.url, at: i.created_at, detail: i.title });
+            text: 'PR #' + i.number + ' to review' + (d >= 1 ? ', open for ' + d + ' day' + (d > 1 ? 's' : '') : ''), action: 'Review', url: i.url, at: i.created_at, detail: i.title });
         } else if (!i.pr && !(i.labels || []).includes('fixed-on-dev') && (o.seenAt ? i.created_at > o.seenAt : now - Date.parse(i.created_at) < 2 * day)) {
-          list.push({ level: 'info', repo: r.full_name, kind: 'issue', number: i.number, text: 'Nouvelle issue #' + i.number, action: 'Ouvrir', url: i.url, at: i.created_at, detail: i.title });
+          list.push({ level: 'info', repo: r.full_name, kind: 'issue', number: i.number, text: 'New issue #' + i.number, action: 'Open', url: i.url, at: i.created_at, detail: i.title });
         }
       }
-      if (r.release && r.release.prs.length >= 3) list.push({ level: 'info', repo: r.full_name, kind: 'release', text: 'Une version est peut-être due', action: 'Comparer', url: r.release.url, at: r.release.since, detail: r.release.head + ' a ' + r.release.prs.length + ' PR fusionnées de plus que ' + r.release.base });
-      if (!r.archived && r.pushed_at && now - Date.parse(r.pushed_at) > 90 * day) list.push({ level: 'info', repo: r.full_name, text: 'Aucun push depuis ' + days(r.pushed_at) + ' jours', url: r.url, at: r.pushed_at });
-      if (r.errors && r.errors.length) list.push({ level: 'info', repo: r.full_name, text: 'Lecture partielle : ' + r.errors.join(' ; '), url: r.url });
+      if (r.release && r.release.prs.length >= 3) list.push({ level: 'info', repo: r.full_name, kind: 'release', text: 'A release may be due', action: 'Compare', url: r.release.url, at: r.release.since, detail: r.release.head + ' has ' + r.release.prs.length + ' merged PRs that ' + r.release.base + ' doesn’t' });
+      if (!r.archived && r.pushed_at && now - Date.parse(r.pushed_at) > 90 * day) list.push({ level: 'info', repo: r.full_name, text: 'No push for ' + days(r.pushed_at) + ' days', url: r.url, at: r.pushed_at });
+      if (r.errors && r.errors.length) list.push({ level: 'info', repo: r.full_name, text: 'Partly read: ' + r.errors.join('; '), url: r.url });
     }
     const rank = { bad: 0, warn: 1, act: 2, info: 3 };
     return list.sort((a, b) => rank[a.level] - rank[b.level] || String(b.at || '').localeCompare(String(a.at || '')));
   }
 
-  /** "Merge pull request #88 from owner/branch" → "Fusion de la PR #88 (branch)". */
+  /** "Merge pull request #88 from owner/branch" → "Merge of PR #88 (branch)". */
   function friendly(text) {
-    return String(text || '').replace(/^Merge pull request #(\d+) from [^/\s]+\/(\S+)/, 'Fusion de la PR #$1 ($2)').replace(/^Merge branch '([^']+)'/, 'Fusion de la branche $1');
+    return String(text || '').replace(/^Merge pull request #(\d+) from [^/\s]+\/(\S+)/, 'Merge of PR #$1 ($2)');
   }
 
   /** Events per day over the last `days` days, for one repository's activity strip. */

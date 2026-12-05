@@ -164,7 +164,7 @@
         return item;
       });
       for (const it of got) if (it) items.push(it);
-      if (tree.truncated) items.push({ kind: 'warning', repo: owner + '/' + repo, branch, text: 'Arborescence tronquée par GitHub : liste peut-être incomplète.' });
+      if (tree.truncated) items.push({ kind: 'warning', repo: owner + '/' + repo, branch, text: 'File tree truncated by GitHub: the list may be incomplete.' });
     }
     return items;
   }

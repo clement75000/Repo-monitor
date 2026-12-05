@@ -17,7 +17,7 @@ function gh(path, raw) {
     return execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     const m = /HTTP (\d{3})/.exec(String(e.stderr));
-    throw Object.assign(new Error('GitHub a répondu ' + (m ? m[1] : '?')), { status: m ? Number(m[1]) : 0 });
+    throw Object.assign(new Error('GitHub answered ' + (m ? m[1] : '?')), { status: m ? Number(m[1]) : 0 });
   }
 }
 const api = { json: async (p) => JSON.parse(gh(p)), raw: async (p) => gh(p, true) };
@@ -32,7 +32,7 @@ for (const full of names) {
     repos.push({ ...(await Monitor.repoDetail(api, meta, undefined, { branches, now })), ok: true });
     try { events.push(...(await api.json('/repos/' + full + '/events?per_page=100')).map(Monitor.describeEvent)); } catch {}
   } catch (e) {
-    repos.push({ full_name: full, name: full.split('/')[1], url: 'https://github.com/' + full, ok: false, error: 'pas lu dans ce relevé (lu par la mise à jour en direct)' });
+    repos.push({ full_name: full, name: full.split('/')[1], url: 'https://github.com/' + full, ok: false, error: 'not read in this snapshot (read by the live update)' });
   }
 }
 events.sort((a, b) => String(b.at).localeCompare(String(a.at)));

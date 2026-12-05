@@ -1,25 +1,25 @@
-# Monitoring de mes dépôts
+# My repositories
 
-Web app installable (PWA, iPhone compris) qui surveille en direct les dépôts GitHub **publics** d’un compte :
+An installable web app (PWA, iPhone included) that watches the **public** GitHub repositories of one account, live:
 
-- **Aperçu** : « À faire maintenant » (CI en échec par branche, PR à relire, nouvelles issues), ce qui a changé depuis votre dernière visite, et un panneau par dépôt avec la CI de chaque branche (main, dev, PR), la prochaine étape et l’activité des 14 derniers jours. Une grille compare tous les dépôts d’un coup d’œil, y compris l’avance de dev sur main (« une version est peut-être due »).
-- **Activité** : fil chronologique (pushes, PR, issues, commentaires, versions, exécutions de la CI), nouveautés marquées, vue « Par sujet » qui regroupe une issue, sa PR, la fusion et la CI ; les créations et suppressions de branches sont sous « Autres ».
-- **PR et issues** : tout ce qui est ouvert, tous dépôts confondus.
-- **CI** : dernières exécutions GitHub Actions groupées par branche, avec leur déclencheur, statut et durée.
-- **Santé** : une liste de contrôle par dépôt (description, README, licence, CI, branche principale protégée, mises à jour des dépendances, CI au vert, PR et issues en attente), avec un lien pour corriger chaque point.
-- **Agents et skills** : les agents (`.claude/agents/*.md`, `agents/` des plugins) et skills (`SKILL.md`) Claude Code, avec leur contenu.
+- **Overview**: "To do now" (failing CI per branch, PRs to review, new issues, a release that may be due), what changed since your last visit, and every repository in a grid (CI on main and dev, PRs, issues, how far dev is ahead of main, health score, last push) or as cards.
+- **Activity**: the timeline of pushes, PRs, issues, comments, releases and CI runs, with new items marked. The "By subject" view groups an issue, the PR that fixes it (recognised from its branch name, e.g. `fix/87-…`), the merge and the CI runs that followed. Branch creations and deletions sit under "Other".
+- **PRs and issues**: everything open, across all repositories.
+- **CI**: the latest GitHub Actions runs, grouped by branch, with their trigger, status and duration.
+- **Health**: a checklist per repository (description, README, licence, CI, protected default branch, dependency updates, green CI, waiting PRs, forgotten issues), with a link to fix each point.
+- **Agents and skills**: the Claude Code agents (`.claude/agents/*.md`, plugin `agents/`) and skills (`SKILL.md`) found in the repositories, with their content.
 
-## Installer sur iPhone
+## Install on iPhone
 
-1. Ouvrir l’adresse GitHub Pages du dépôt dans **Safari**.
-2. Bouton **Partager** → **Sur l’écran d’accueil**.
+1. Open the repository's GitHub Pages address in **Safari**.
+2. **Share** button → **Add to Home Screen**.
 
-L’app s’ouvre en plein écran, fonctionne hors ligne (dernier relevé), se met à jour à l’ouverture puis selon l’intervalle choisi, et affiche sur son icône le nombre de dépôts dont la CI est en échec.
+The app opens full screen, works offline (last data read), updates when opened and then at the interval you choose, and shows on its icon how many repositories have failing CI or PRs waiting.
 
-## Quota GitHub
+## GitHub quota
 
-Sans jeton, GitHub autorise 60 requêtes/heure. L’app ne relit un dépôt que s’il a changé : une mise à jour sans nouveauté coûte 2 requêtes. Pour beaucoup de dépôts, ajoutez dans les réglages un jeton sans aucune permission (5 000 requêtes/heure), gardé uniquement sur l’appareil.
+Without a token, GitHub allows 60 requests/hour. The app only re-reads a repository when it has changed: an update with nothing new costs 2 requests. For many repositories, add a token with no permissions in Settings (5,000 requests/hour); it is kept only on the device.
 
-## Fichiers
+## Files
 
-`index.html` · `app.css` · `app.js` (interface) · `monitor.js` (données suivies) · `core.js` (détection des agents et skills) · `sw.js` (hors ligne) · `snapshot.js` (relevé affiché avant la première mise à jour, généré par `node scan.mjs owner/repo --branches dev > snapshot.js` avec la CLI `gh`).
+`index.html` · `app.css` · `app.js` (interface) · `monitor.js` (data that is followed, health checks, subjects) · `core.js` (agent and skill detection) · `sw.js` (offline) · `snapshot.js` (data shown before the first update, built with `node scan.mjs owner/repo[,owner/repo2] --branches dev > snapshot.js` and the `gh` CLI).

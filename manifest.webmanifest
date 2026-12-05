@@ -1,8 +1,8 @@
 {
-  "name": "Monitoring de mes dépôts",
-  "short_name": "Dépôts",
-  "description": "Surveille les dépôts GitHub publics : CI, activité, issues et PR, agents et skills Claude Code.",
-  "lang": "fr",
+  "name": "My repositories",
+  "short_name": "Repos",
+  "description": "Watches public GitHub repositories: CI, activity, issues and PRs, health, Claude Code agents and skills.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

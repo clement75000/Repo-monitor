@@ -8,19 +8,19 @@
     set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } },
   };
   const MIN = 60000, DAY = 24 * 60 * MIN;
-  const rtf = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
+  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
   function ago(ts) {
     const d = (Date.parse(ts) - Date.now()) / 1000;
     if (!isFinite(d)) return '';
     const a = Math.abs(d);
-    if (a < 60) return 'à l’instant';
+    if (a < 60) return 'just now';
     if (a < 3600) return rtf.format(Math.round(d / 60), 'minute');
     if (a < 86400) return rtf.format(Math.round(d / 3600), 'hour');
     if (a < 30 * 86400) return rtf.format(Math.round(d / 86400), 'day');
     if (a < 365 * 86400) return rtf.format(Math.round(d / (30 * 86400)), 'month');
     return rtf.format(Math.round(d / (365 * 86400)), 'year');
   }
-  const fullDate = (ts) => new Date(ts).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+  const fullDate = (ts) => new Date(ts).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' });
   const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
 
   // ---------- State ----------
@@ -31,13 +31,13 @@
   try { Object.assign(settings, JSON.parse(store.get('rm.settings') || '{}')); } catch {}
   settings.token = store.get('rm.token') || '';
   const ui = { tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid' };
-  // "Nouveau depuis votre dernière visite": the data time the owner last looked at.
+  // "New since your last visit": the data time the owner last looked at.
   const seenAt = store.get('rm.seen') || '';
   function markSeen() { if (state.scannedAt && state.scannedAt > (store.get('rm.seen') || '')) store.set('rm.seen', state.scannedAt); }
   const extraBranches = () => settings.branches.split(',').map((b) => b.trim()).filter(Boolean);
   const todo = (rs) => Monitor.alerts(rs, Date.now(), { seenAt, branches: extraBranches() });
   const CI_MARK = { ok: '✓', fail: '✗', running: '…', warn: '!', none: '–' };
-  const CI_WORD = { ok: 'OK', fail: 'en échec', running: 'en cours', warn: 'annulée', none: 'pas de run récent' };
+  const CI_WORD = { ok: 'OK', fail: 'failing', running: 'running', warn: 'cancelled', none: 'no recent run' };
 
   // ---------- Derived data ----------
   const repos = () => state.repos || [];
@@ -51,8 +51,8 @@
     for (const run of allRuns()) {
       if (run.event === 'dynamic') continue; // Dependabot / CodeQL housekeeping, not the project's CI
       const detail = Monitor.friendly(run.title);
-      if (run.status !== 'completed' && run.status) ev.push({ id: 'run' + run.id, kind: 'run', repo: run.repo, branch: run.branch, at: run.updated_at, text: 'CI « ' + run.name + ' » en cours sur ' + run.branch, detail, url: run.url, actor: run.actor, lamp: 'running' });
-      else ev.push({ id: 'run' + run.id, kind: 'run', repo: run.repo, branch: run.branch, at: run.updated_at, text: 'CI « ' + run.name + ' » ' + (run.conclusion === 'success' ? 'réussie' : run.conclusion === 'failure' ? 'en échec' : run.conclusion === 'cancelled' ? 'annulée' : run.conclusion || 'terminée') + ' sur ' + run.branch, detail, url: run.url, actor: run.actor, lamp: run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'bad' : 'warn' });
+      if (run.status !== 'completed' && run.status) ev.push({ id: 'run' + run.id, kind: 'run', repo: run.repo, branch: run.branch, at: run.updated_at, text: 'CI “' + run.name + '” running on ' + run.branch, detail, url: run.url, actor: run.actor, lamp: 'running' });
+      else ev.push({ id: 'run' + run.id, kind: 'run', repo: run.repo, branch: run.branch, at: run.updated_at, text: 'CI “' + run.name + '” ' + (run.conclusion === 'success' ? 'passed' : run.conclusion === 'failure' ? 'failed' : run.conclusion === 'cancelled' ? 'cancelled' : run.conclusion || 'finished') + ' on ' + run.branch, detail, url: run.url, actor: run.actor, lamp: run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'bad' : 'warn' });
     }
     return ev.map((e) => (e.detail ? { ...e, detail: Monitor.friendly(e.detail) } : e)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }
@@ -60,11 +60,11 @@
   // ---------- Rendering ----------
   const SEGS = {
     apercu: [],
-    activite: [['subject', 'Par sujet'], ['all', 'Tout'], ['push', 'Commits'], ['pr', 'PR'], ['issue', 'Issues'], ['run', 'CI'], ['other', 'Autres']],
+    activite: [['subject', 'By subject'], ['all', 'All'], ['push', 'Commits'], ['pr', 'PRs'], ['issue', 'Issues'], ['run', 'CI'], ['other', 'Other']],
     travaux: [['pr', 'Pull requests'], ['issue', 'Issues']],
-    ci: [['all', 'Tous'], ['fail', 'En échec']],
-    skills: [['all', 'Tous'], ['agent', 'Agents'], ['skill', 'Skills']],
-    sante: [['all', 'Tous les points'], ['bad', 'À corriger']],
+    ci: [['all', 'All'], ['fail', 'Failing']],
+    skills: [['all', 'All'], ['agent', 'Agents'], ['skill', 'Skills']],
+    sante: [['all', 'All checks'], ['bad', 'To fix']],
   };
   function renderSeg() {
     const segs = SEGS[ui.tab];
@@ -75,12 +75,12 @@
   function renderHeader() {
     $('ownerName').textContent = state.owner || settings.owner || '';
     const when = state.scannedAt ? fullDate(state.scannedAt) + ' (' + ago(state.scannedAt) + ')' : '';
-    const label = source === 'none' ? 'Aucun relevé pour l’instant.' : source === 'snapshot' ? 'Relevé enregistré dans l’appli, ' + when + '.' : source === 'live' ? 'Mis à jour ' + when + '.' : 'Dernier relevé de cet appareil, ' + when + '.';
-    $('meta').textContent = label + (state.rate && state.rate.remaining != null ? ' Quota GitHub : ' + state.rate.remaining + '/' + state.rate.limit + '.' : '');
+    const label = source === 'none' ? 'No data yet.' : source === 'snapshot' ? 'Data saved in the app, ' + when + '.' : source === 'live' ? 'Updated ' + when + '.' : 'Last read on this device, ' + when + '.';
+    $('meta').textContent = label + (state.rate && state.rate.remaining != null ? ' GitHub quota: ' + state.rate.remaining + '/' + state.rate.limit + '.' : '');
     const sel = $('repoSel');
     const names = repos().map((r) => r.full_name).sort((a, b) => a.localeCompare(b));
     if (ui.repo && !names.includes(ui.repo)) ui.repo = '';
-    sel.innerHTML = '<option value="">Tous les dépôts (' + names.length + ')</option>' + names.map((n) => '<option' + (n === ui.repo ? ' selected' : '') + ' value="' + esc(n) + '">' + esc(n.split('/')[1] || n) + '</option>').join('');
+    sel.innerHTML = '<option value="">All repositories (' + names.length + ')</option>' + names.map((n) => '<option' + (n === ui.repo ? ' selected' : '') + ' value="' + esc(n) + '">' + esc(n.split('/')[1] || n) + '</option>').join('');
   }
 
   function ciLine(r) {
@@ -90,9 +90,9 @@
     return groups.slice().sort((x, y) => (x.runs.length ? 0 : 1) - (y.runs.length ? 0 : 1)).map((g) => {
       const run = g.failing[0] || g.runs[0];
       const label = (g.pr ? (g.count > 1 ? g.count + ' PR' : 'PR') : g.branch) + ' ' + CI_MARK[g.state];
-      const title = (g.pr ? 'CI des PR ouvertes' : 'CI de ' + g.branch) + ' : ' + CI_WORD[g.state];
+      const title = (g.pr ? 'CI of open PRs' : 'CI on ' + g.branch) + ': ' + CI_WORD[g.state];
       return run ? '<a class="cib ' + g.state + '" href="' + safeUrl(run.url) + '" target="_blank" rel="noopener" title="' + esc(title) + '">' + esc(label) + '</a>'
-        : '<span class="cib none" title="Aucun run récent sur ' + esc(g.branch) + ' parmi les 20 derniers">' + esc(g.branch) + ' : pas testée récemment</span>';
+        : '<span class="cib none" title="No recent run on ' + esc(g.branch) + ' among the last 20">' + esc(g.branch) + ': not tested recently</span>';
     }).join('');
   }
   function worstCi(r) {
@@ -104,15 +104,15 @@
     if (!seenAt) return '';
     const names = new Set(rs.map((r) => r.full_name));
     const ev = (state.events || []).filter((e) => e.at > seenAt && names.has(e.repo));
-    const when = new Date(seenAt).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    if (!ev.length) return '<p class="since">Rien de neuf depuis votre dernière visite (relevé du ' + esc(when) + ').</p>';
+    const when = new Date(seenAt).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    if (!ev.length) return '<p class="since">Nothing new since your last visit (data from ' + esc(when) + ').</p>';
     const n = (f) => ev.filter(f).length;
     const commits = ev.filter((e) => e.kind === 'push').reduce((t, e) => t + (Number((e.text.match(/^(\d+) commit/) || [])[1]) || 1), 0);
-    const parts = [[n((e) => e.kind === 'merge'), 'PR fusionnée', 'PR fusionnées'], [n((e) => e.kind === 'pr' && / ouverte$/.test(e.text)), 'PR proposée', 'PR proposées'],
-      [n((e) => e.kind === 'issue' && / ouverte$/.test(e.text)), 'issue ouverte', 'issues ouvertes'], [n((e) => e.kind === 'issue' && / fermée$/.test(e.text)), 'issue fermée', 'issues fermées'],
-      [commits, 'commit', 'commits'], [n((e) => e.kind === 'release'), 'version publiée', 'versions publiées']].filter(([k]) => k > 0);
-    return '<p class="since"><b>Depuis votre dernière visite</b> (relevé du ' + esc(when) + ') : ' + (parts.length ? parts.map(([k, one, many]) => k + ' ' + (k > 1 ? many : one)).join(' · ') : ev.length + ' évènement' + (ev.length > 1 ? 's' : '')) +
-      ' <a href="#activite">Voir</a></p>';
+    const parts = [[n((e) => e.kind === 'merge'), 'PR merged', 'PRs merged'], [n((e) => e.kind === 'pr' && (e.act === 'opened' || / (opened|ouverte)$/.test(e.text))), 'PR opened', 'PRs opened'],
+      [n((e) => e.kind === 'issue' && (e.act === 'opened' || / (opened|ouverte)$/.test(e.text))), 'issue opened', 'issues opened'], [n((e) => e.kind === 'issue' && (e.act === 'closed' || / (closed|fermée)$/.test(e.text))), 'issue closed', 'issues closed'],
+      [commits, 'commit', 'commits'], [n((e) => e.kind === 'release'), 'release published', 'releases published']].filter(([k]) => k > 0);
+    return '<p class="since"><b>Since your last visit</b> (data from ' + esc(when) + '): ' + (parts.length ? parts.map(([k, one, many]) => k + ' ' + (k > 1 ? many : one)).join(' · ') : ev.length + ' event' + (ev.length > 1 ? 's' : '')) +
+      ' <a href="#activite">See</a></p>';
   }
 
   const healthOf = (r) => Monitor.health(r, Date.now());
@@ -124,29 +124,29 @@
     const g = (Monitor.ciByBranch(r, r.runs, extraBranches()) || []).find((x) => !x.pr && names.includes(x.branch));
     if (!g) return '<td class="mute">—</td>';
     const run = g.failing[0] || g.runs[0];
-    const txt = CI_MARK[g.state] + ' ' + (g.state === 'none' ? 'rien de récent' : CI_WORD[g.state]);
+    const txt = CI_MARK[g.state] + ' ' + (g.state === 'none' ? 'nothing recent' : CI_WORD[g.state]);
     return '<td><' + (run ? 'a href="' + safeUrl(run.url) + '" target="_blank" rel="noopener"' : 'span') + ' class="cib ' + g.state + '">' + esc(txt) + '</' + (run ? 'a' : 'span') + '></td>';
   }
   function releaseText(rel) {
     if (!rel) return '';
-    if (!rel.ahead) return rel.head + ' est à jour avec ' + rel.base;
-    return rel.head + ' a ' + plural(rel.ahead, 'commit') + ' d’avance sur ' + rel.base + (rel.prs.length ? ', dont ' + plural(rel.prs.length, 'PR fusionnée').replace('PR fusionnées', 'PR fusionnées') : '') + (rel.since ? ' depuis ' + ago(rel.since).replace(/^il y a /, '') : '');
+    if (!rel.ahead) return rel.head + ' is up to date with ' + rel.base;
+    return rel.head + ' is ' + plural(rel.ahead, 'commit') + ' ahead of ' + rel.base + (rel.prs.length ? ', including ' + plural(rel.prs.length, 'merged PR') : '') + (rel.since ? ', the oldest ' + ago(rel.since) : '');
   }
   function renderGrid(rs) {
     const rows = rs.map((r) => {
-      if (r.ok === false && r.stars == null) return '<tr><th scope="row"><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></th><td colspan="7" class="mute">Pas encore lu : il le sera à la prochaine mise à jour en ligne.</td></tr>';
+      if (r.ok === false && r.stars == null) return '<tr><th scope="row"><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></th><td colspan="7" class="mute">Not read yet: it will be at the next online update.</td></tr>';
       const prs = (r.issues || []).filter((i) => i.pr && !i.draft).length, iss = (r.issues || []).filter((i) => !i.pr).length;
       const rel = r.release, hs = healthScore(r);
-      const relCell = !rel ? '<td class="mute">—</td>' : !rel.ahead ? '<td><span class="cib ok">à jour</span></td>'
-        : '<td><a class="cib ' + (rel.prs.length >= 3 ? 'due' : 'none') + '" href="' + safeUrl(rel.url) + '" target="_blank" rel="noopener" title="' + esc(releaseText(rel)) + '">+' + rel.ahead + ' commits' + (rel.prs.length ? ' · ' + rel.prs.length + ' PR' : '') + '</a></td>';
+      const relCell = !rel ? '<td class="mute">—</td>' : !rel.ahead ? '<td><span class="cib ok">up to date</span></td>'
+        : '<td><a class="cib ' + (rel.prs.length >= 3 ? 'due' : 'none') + '" href="' + safeUrl(rel.url) + '" target="_blank" rel="noopener" title="' + esc(releaseText(rel)) + '">+' + rel.ahead + ' commits' + (rel.prs.length ? ' · ' + rel.prs.length + ' PR' + (rel.prs.length > 1 ? 's' : '') : '') + '</a></td>';
       return '<tr><th scope="row"><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></th>' +
         ciCell(r, ['main', 'master']) + ciCell(r, ['dev', 'develop']) +
         '<td><button type="button" class="cnum' + (prs ? ' act' : '') + '" data-focus="' + esc(r.full_name) + '" data-go="travaux" data-seg-go="pr">' + prs + '</button></td>' +
         '<td><button type="button" class="cnum" data-focus="' + esc(r.full_name) + '" data-go="travaux" data-seg-go="issue">' + iss + '</button></td>' + relCell +
-        '<td><button type="button" class="cib ' + (!hs.n ? 'none' : hs.bad.length ? 'warn' : 'ok') + '" data-focus="' + esc(r.full_name) + '" data-go="sante" title="' + esc(hs.bad.map((c) => c.label).join(', ') || 'Tout est en ordre') + '">' + (hs.n ? hs.ok + '/' + hs.n : '—') + '</button></td>' +
+        '<td><button type="button" class="cib ' + (!hs.n ? 'none' : hs.bad.length ? 'warn' : 'ok') + '" data-focus="' + esc(r.full_name) + '" data-go="sante" title="' + esc(hs.bad.map((c) => c.label).join(', ') || 'All in order') + '">' + (hs.n ? hs.ok + '/' + hs.n : '—') + '</button></td>' +
         '<td class="mute num">' + esc(ago(r.pushed_at)) + '</td></tr>';
     }).join('');
-    return '<div class="gridwrap"><table class="grid"><thead><tr><th scope="col">Dépôt</th><th scope="col">CI main</th><th scope="col">CI dev</th><th scope="col">PR à relire</th><th scope="col">Issues</th><th scope="col">dev → main</th><th scope="col">Santé</th><th scope="col" class="num">Dernier push</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    return '<div class="gridwrap"><table class="grid"><thead><tr><th scope="col">Repository</th><th scope="col">CI main</th><th scope="col">CI dev</th><th scope="col">PRs to review</th><th scope="col">Issues</th><th scope="col">dev → main</th><th scope="col">Health</th><th scope="col" class="num">Last push</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
 
   function renderApercu() {
@@ -157,35 +157,35 @@
     function moreIssues(shown) {
       const rest = issCount - shown;
       if (rest <= 0) return '';
-      return '<li class="more-issues"><a href="#travaux" data-seg-go="issue">' + (shown ? '+ ' + rest + ' autre' + (rest > 1 ? 's' : '') + ' issue' + (rest > 1 ? 's' : '') + ' ouverte' + (rest > 1 ? 's' : '')
-        : rest + ' issue' + (rest > 1 ? 's' : '') + ' ouverte' + (rest > 1 ? 's' : '') + ', sans nouveauté') + ' →</a></li>';
+      return '<li class="more-issues"><a href="#travaux" data-seg-go="issue">' + (shown ? '+ ' + rest + ' other open issue' + (rest > 1 ? 's' : '')
+        : rest + ' open issue' + (rest > 1 ? 's' : '') + ', nothing new') + ' →</a></li>';
     }
     const ciBad = rs.filter((r) => worstCi(r) === 'fail').length;
     const prs = issues.filter((i) => i.pr && !i.draft).length;
     const iss = issues.filter((i) => !i.pr).length;
     const k = [
-      ['CI en échec', ciBad, ciBad ? 'bad' : 'ok', '#ci', ciBad ? plural(ciBad, 'dépôt') + ' à réparer' : 'tout est vert'],
-      ['PR à relire', prs, prs ? 'act' : '', '#travaux', prs ? 'en attente de vous' : 'aucune en attente'],
-      ['Issues ouvertes', iss, '', '#travaux', plural(rs.length, 'dépôt') + ' suivi' + (rs.length > 1 ? 's' : '')],
+      ['CI failing', ciBad, ciBad ? 'bad' : 'ok', '#ci', ciBad ? plural(ciBad, 'repository').replace('repositorys', 'repositories') + ' to fix' : 'all green'],
+      ['PRs to review', prs, prs ? 'act' : '', '#travaux', prs ? 'waiting for you' : 'none waiting'],
+      ['Open issues', iss, '', '#travaux', plural(rs.length, 'repository').replace('repositorys', 'repositories') + ' followed'],
     ];
-    $('kpis').innerHTML = k.map(([l, n, c, h, sub]) => '<a class="kpi ' + c + '" href="' + h + '"' + (h === '#travaux' ? ' data-seg-go="' + (l === 'PR à relire' ? 'pr' : 'issue') + '"' : '') + '><b>' + n + '</b><span>' + esc(l) + '</span><small>' + esc(sub) + '</small></a>').join('');
+    $('kpis').innerHTML = k.map(([l, n, c, h, sub]) => '<a class="kpi ' + c + '" href="' + h + '"' + (h === '#travaux' ? ' data-seg-go="' + (l === 'PRs to review' ? 'pr' : 'issue') + '"' : '') + '><b>' + n + '</b><span>' + esc(l) + '</span><small>' + esc(sub) + '</small></a>').join('');
     $('since').innerHTML = sinceLastVisit(rs);
 
     $('alerts').innerHTML = todoAll.length ? todoAll.slice(0, 12).map((a) => '<li class="' + a.level + '"><span class="lamp ' + a.level + '" aria-hidden="true"></span><div class="tx"><b>' + esc(a.text) + '</b>' +
       '<small>' + esc(a.repo.split('/')[1]) + (a.detail ? ' · ' + esc(a.detail.replace(/^\[In-app report\]\s*/, '')) : '') + (a.at ? ' · ' + esc(ago(a.at)) : '') + '</small></div>' +
-      '<a class="lnk act" href="' + safeUrl(a.url) + '" target="_blank" rel="noopener">' + esc(a.action || 'Ouvrir') + '</a></li>').join('') + moreIssues(todoAll.filter((a) => a.kind === 'issue').length)
-      : '<li class="none"><span class="lamp ok" aria-hidden="true"></span><div class="tx"><b>Rien à faire.</b><small>CI au vert, aucune PR en attente. Données ' + esc(ago(state.scannedAt)) + '.</small></div></li>' + moreIssues(0);
+      '<a class="lnk act" href="' + safeUrl(a.url) + '" target="_blank" rel="noopener">' + esc(a.action || 'Open') + '</a></li>').join('') + moreIssues(todoAll.filter((a) => a.kind === 'issue').length)
+      : '<li class="none"><span class="lamp ok" aria-hidden="true"></span><div class="tx"><b>Nothing to do.</b><small>CI green, no PR waiting. Data from ' + esc(ago(state.scannedAt)) + '.</small></div></li>' + moreIssues(0);
 
     const ev = activity();
     const now = Date.now();
     const sorted = rs.slice().sort((a, b) => String(b.pushed_at).localeCompare(String(a.pushed_at)));
     const t0 = new Date(now); t0.setHours(0, 0, 0, 0);
-    const dayLabel = (i) => new Date(t0.getTime() - (13 - i) * DAY).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    const dayLabel = (i) => new Date(t0.getTime() - (13 - i) * DAY).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     document.querySelectorAll('[data-layout]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layout === ui.layout)));
     $('repos').className = ui.layout === 'grid' ? 'repos-grid' : 'repos';
-    if (ui.layout === 'grid') { $('repos').innerHTML = sorted.length ? renderGrid(sorted) : '<div class="empty">Aucun dépôt public suivi. Vérifiez le compte dans les réglages.</div>'; return; }
+    if (ui.layout === 'grid') { $('repos').innerHTML = sorted.length ? renderGrid(sorted) : '<div class="empty">No public repository followed. Check the account in Settings.</div>'; return; }
     $('repos').innerHTML = sorted.length ? sorted.map((r) => {
-      if (r.ok === false && r.stars == null) return '<article class="repo slim"><div class="hd"><h3><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h3><span class="pill info">Pas encore lu</span></div><p>Il sera lu à la prochaine mise à jour en ligne.</p></article>';
+      if (r.ok === false && r.stars == null) return '<article class="repo slim"><div class="hd"><h3><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h3><span class="pill info">Not read yet</span></div><p>It will be read at the next online update.</p></article>';
       const strip = Monitor.activityStrip(ev, r.full_name, 14, now);
       const max = Math.max(1, ...strip);
       const mine = ev.filter((e) => e.repo === r.full_name && e.kind !== 'run');
@@ -200,36 +200,36 @@
         (w === 'none' || w === 'unknown' ? '<span class="pill none">' + (w === 'none' ? 'Pas de CI' : 'CI non lue') + '</span>' : '') + '</div>' +
         (r.description ? '<p>' + esc(r.description) + '</p>' : '') +
         (w !== 'none' && w !== 'unknown' ? '<div class="cil" aria-label="CI par branche">' + ciLine(r) + '</div>' : '') +
-        (r.release && r.release.ahead ? '<p class="rel' + (r.release.prs.length >= 3 ? ' due' : '') + '"><a href="' + safeUrl(r.release.url) + '" target="_blank" rel="noopener">' + esc(releaseText(r.release)) + '</a>' + (r.release.prs.length >= 3 ? ' : une version est peut-être due.' : '') + '</p>' : '') +
-        (next ? '<p class="next"><span class="lamp ' + next.level + '" aria-hidden="true"></span>Prochaine étape : <a href="' + safeUrl(next.url) + '" target="_blank" rel="noopener">' + esc(next.text.charAt(0).toLowerCase() + next.text.slice(1)) + '</a></p>' : '') +
-        (strip.some((n) => n) ? '<div class="strip" role="img" aria-label="Activité des 14 derniers jours : ' + strip.reduce((x, y) => x + y, 0) + ' évènements">' + strip.map((n, i) => i < firstDay ? '<i class="na" style="height:6%" title="' + esc(dayLabel(i)) + ' : non lu"></i>' : '<i class="' + (n ? '' : 'z') + '" style="height:' + (n ? Math.max(12, (100 * n) / max) : 6) + '%" title="' + plural(n, 'évènement') + ' le ' + esc(dayLabel(i)) + '"></i>').join('') + '</div>' +
-          '<div class="striplab"><span>' + (firstDay ? 'lu depuis le ' + esc(dayLabel(firstDay)) : 'il y a 14 j') + '</span><span>aujourd’hui</span></div>'
-          : '<p class="quiet">Pas d’activité publique lue sur 14 jours (GitHub peut mettre quelques heures à la publier).</p>') +
-        '<div class="stats"><span>Dernier push <b>' + esc(ago(r.pushed_at)) + '</b></span><span><b>' + prs + '</b> PR à relire · <b>' + iss + '</b> issue' + (iss > 1 ? 's' : '') + '</span>' +
+        (r.release && r.release.ahead ? '<p class="rel' + (r.release.prs.length >= 3 ? ' due' : '') + '"><a href="' + safeUrl(r.release.url) + '" target="_blank" rel="noopener">' + esc(releaseText(r.release)) + '</a>' + (r.release.prs.length >= 3 ? ': a release may be due.' : '') + '</p>' : '') +
+        (next ? '<p class="next"><span class="lamp ' + next.level + '" aria-hidden="true"></span>Next step: <a href="' + safeUrl(next.url) + '" target="_blank" rel="noopener">' + esc(next.text.charAt(0).toLowerCase() + next.text.slice(1)) + '</a></p>' : '') +
+        (strip.some((n) => n) ? '<div class="strip" role="img" aria-label="Activity over the last 14 days: ' + strip.reduce((x, y) => x + y, 0) + ' events">' + strip.map((n, i) => i < firstDay ? '<i class="na" style="height:6%" title="' + esc(dayLabel(i)) + ': not read"></i>' : '<i class="' + (n ? '' : 'z') + '" style="height:' + (n ? Math.max(12, (100 * n) / max) : 6) + '%" title="' + plural(n, 'event') + ' on ' + esc(dayLabel(i)) + '"></i>').join('') + '</div>' +
+          '<div class="striplab"><span>' + (firstDay ? 'read since ' + esc(dayLabel(firstDay)) : '14 days ago') + '</span><span>today</span></div>'
+          : '<p class="quiet">No public activity read over 14 days (GitHub can take a few hours to publish it).</p>') +
+        '<div class="stats"><span>Last push <b>' + esc(ago(r.pushed_at)) + '</b></span><span><b>' + prs + '</b> PR' + (prs > 1 ? 's' : '') + ' to review · <b>' + iss + '</b> issue' + (iss > 1 ? 's' : '') + '</span>' +
         (its.length ? '<span><b>' + (nAg ? plural(nAg, 'agent') + (nSk ? ', ' : '') : '') + (nSk ? plural(nSk, 'skill') : '') + '</b></span>' : '') + '</div>' +
-        '<details class="more"><summary>Détails</summary><div class="chips">' + [r.language, r.license && 'licence ' + r.license, '★ ' + r.stars, plural(r.forks, 'fork'), r.archived && 'archivé', r.fork && 'fork'].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div></details>' +
-        '<div class="row"><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="activite">Activité</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="travaux">PR et issues</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="ci">CI</button></div></article>';
-    }).join('') : '<div class="empty">Aucun dépôt public suivi. Vérifiez le compte dans les réglages.</div>';
+        '<details class="more"><summary>Details</summary><div class="chips">' + [r.language, r.license && 'licence ' + r.license, '★ ' + r.stars, plural(r.forks, 'fork'), r.archived && 'archived', r.fork && 'fork'].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div></details>' +
+        '<div class="row"><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="activite">Activity</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="travaux">PRs and issues</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="ci">CI</button></div></article>';
+    }).join('') : '<div class="empty">No public repository followed. Check the account in Settings.</div>';
   }
 
-  const KIND_LABEL = { issue: 'Issue', pr: 'PR', merge: 'Fusion', run: 'CI', push: 'Push', comment: 'Commentaire', branch: 'Branche', release: 'Version', star: 'Étoile', other: 'Autre' };
+  const KIND_LABEL = { issue: 'Issue', pr: 'PR', merge: 'Merge', run: 'CI', push: 'Push', comment: 'Comment', branch: 'Branch', release: 'Release', star: 'Star', other: 'Other' };
   function renderSubjects() {
     const evs = activity().filter((e) => inRepo(e.repo) && match(e.text, e.detail, e.repo, e.actor));
     const { list, loose } = Monitor.threads(evs, allIssues());
-    if (!list.length) { $('feed').innerHTML = '<div class="empty">Aucun sujet récent' + (ui.q ? ' pour cette recherche' : '') + '. GitHub conserve les 90 derniers jours.</div>'; return; }
-    $('feed').innerHTML = '<p class="note">Chaque sujet regroupe une issue, la PR qui la corrige (reconnue au nom de sa branche, ex. fix/87-…), sa fusion et la CI qui a suivi. ' + plural(loose.length, 'évènement') + ' sans sujet restent dans « Tout ».</p><div class="threads">' +
+    if (!list.length) { $('feed').innerHTML = '<div class="empty">No recent subject' + (ui.q ? ' for this search' : '') + '. GitHub keeps the last 90 days.</div>'; return; }
+    $('feed').innerHTML = '<p class="note">Each subject groups an issue, the PR that fixes it (recognised from its branch name, e.g. fix/87-…), its merge and the CI runs that followed. ' + plural(loose.length, 'event') + ' with no subject stay under “All”.</p><div class="threads">' +
       list.slice(0, 40).map((t) => {
         const n = (t.issue || t.pr);
         const merged = t.events.some((e) => e.kind === 'merge');
         const ciBad = t.events.find((e) => e.kind === 'run' && e.lamp === 'bad');
-        const status = t.open === 'issue' ? (!t.pr ? ['warn', 'Issue ouverte'] : merged ? ['ok', 'Corrigé sur ' + ((t.events.find((e) => e.kind === 'merge' && / → /.test(e.detail || '')) || {}).detail || ' → dev').split(' → ')[1], 'Le correctif est fusionné ; l’issue reste ouverte jusqu’à la prochaine version.'] : ['act', 'Correctif proposé'])
-          : t.open === 'pr' ? ['act', 'PR à relire'] : merged ? ['ok', 'Fusionné'] : t.events.some((e) => / fermée$/.test(e.text)) ? ['none', 'Fermé'] : ['none', 'En cours'];
+        const status = t.open === 'issue' ? (!t.pr ? ['warn', 'Issue open'] : merged ? ['ok', 'Fixed on ' + ((t.events.find((e) => e.kind === 'merge' && / → /.test(e.detail || '')) || {}).detail || ' → dev').split(' → ')[1], 'The fix is merged; the issue stays open until the next release.'] : ['act', 'Fix proposed'])
+          : t.open === 'pr' ? ['act', 'PR to review'] : merged ? ['ok', 'Merged'] : t.events.some((e) => e.act === 'closed' || / (closed|fermée)$/.test(e.text)) ? ['none', 'Closed'] : ['none', 'In progress'];
         const isNew = seenAt && t.at > seenAt;
         const steps = t.events.slice(0, 6).map((e) => '<li><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a><time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(ago(e.at)) + '</time></li>').join('');
-        const more = t.events.length > 6 ? '<li class="more-ev">+ ' + plural(t.events.length - 6, 'évènement plus ancien').replace('évènement plus anciens', 'évènements plus anciens') + '</li>' : '';
+        const more = t.events.length > 6 ? '<li class="more-ev">+ ' + plural(t.events.length - 6, 'older event') + '</li>' : '';
         const route = (t.events.find((e) => (e.kind === 'pr' || e.kind === 'merge') && / → /.test(e.detail || '')) || {}).detail;
-        const title = t.title ? t.title.replace(/^\[In-app report\]\s*/, '') : t.pr ? 'PR #' + t.pr + (route ? ' : ' + route : '') : 'Sujet #' + n;
-        return '<article class="thread' + (isNew ? ' new' : '') + '"><div class="hd"><div><small>' + esc(t.repo.split('/')[1]) + ' · ' + (t.issue ? 'issue #' + t.issue : '') + (t.issue && t.pr ? ' → ' : '') + (t.pr ? 'PR #' + t.pr : '') + '</small><h3>' + (isNew ? '<span class="newtag">Nouveau</span>' : '') + esc(title) + '</h3></div>' +
+        const title = t.title ? t.title.replace(/^\[In-app report\]\s*/, '') : t.pr ? 'PR #' + t.pr + (route ? ': ' + route : '') : 'Subject #' + n;
+        return '<article class="thread' + (isNew ? ' new' : '') + '"><div class="hd"><div><small>' + esc(t.repo.split('/')[1]) + ' · ' + (t.issue ? 'issue #' + t.issue : '') + (t.issue && t.pr ? ' → ' : '') + (t.pr ? 'PR #' + t.pr : '') + '</small><h3>' + (isNew ? '<span class="newtag">New</span>' : '') + esc(title) + '</h3></div>' +
           '<span class="pill ' + status[0] + '"' + (status[2] ? ' title="' + esc(status[2]) + '"' : '') + '>' + esc(status[1]) + '</span></div>' +
           (ciBad ? '<p class="warnline"><span class="lamp bad" aria-hidden="true"></span>' + esc(ciBad.text) + '</p>' : '') +
           '<ol class="steps">' + steps + more + '</ol></article>';
@@ -241,23 +241,23 @@
     if (seg === 'subject') { renderSubjects(); return; }
     const OTHER = ['branch', 'release', 'star', 'comment', 'other'];
     const list = activity().filter((e) => inRepo(e.repo) && (seg === 'all' ? e.kind !== 'branch' : seg === 'other' ? OTHER.includes(e.kind) : e.kind === seg || (seg === 'pr' && e.kind === 'merge')) && match(e.text, e.detail, e.repo, e.actor));
-    if (!list.length) { $('feed').innerHTML = '<div class="empty">Aucune activité publique récente' + (ui.q || seg !== 'all' ? ' pour ces filtres' : '') + '. GitHub conserve les 90 derniers jours.</div>'; return; }
+    if (!list.length) { $('feed').innerHTML = '<div class="empty">No recent public activity' + (ui.q || seg !== 'all' ? ' for these filters' : '') + '. GitHub keeps the last 90 days.</div>'; return; }
     const days = new Map();
     for (const e of list.slice(0, 300)) {
-      const d = new Date(e.at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+      const d = new Date(e.at).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
       if (!days.has(d)) days.set(d, []);
       days.get(d).push(e);
     }
     let divided = !seenAt;
     const hidden = seg === 'all' ? activity().filter((e) => inRepo(e.repo) && e.kind === 'branch').length : 0;
-    $('feed').innerHTML = (hidden ? '<p class="note">' + (hidden > 1 ? hidden + ' créations ou suppressions de branches masquées' : '1 création ou suppression de branche masquée') + ' : voir « Autres ».</p>' : '') +
+    $('feed').innerHTML = (hidden ? '<p class="note">' + (hidden > 1 ? hidden + ' branch creations or deletions hidden' : '1 branch creation or deletion hidden') + ': see “Other”.</p>' : '') +
       [...days].map(([d, evs]) => '<h2 class="day">' + esc(d) + '</h2><ul class="feed">' + evs.map((e) => {
       const isNew = seenAt && e.at > seenAt;
       let sep = '';
-      if (!isNew && !divided) { divided = true; sep = '<li class="seen">Déjà vu</li>'; }
+      if (!isNew && !divided) { divided = true; sep = '<li class="seen">Already seen</li>'; }
       return sep + '<li' + (isNew ? ' class="new"' : '') + '><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a class="t" href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a>' +
-      '<time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(new Date(e.at).toLocaleTimeString('fr-FR', { timeStyle: 'short' })) + '</time>' +
-      '<div class="d">' + (isNew ? '<span class="newtag">Nouveau</span> ' : '') + esc((e.repo || '').split('/')[1]) + (e.actor ? ' · ' + esc(e.actor) : '') + (e.detail ? ' · ' + esc(e.detail) : '') + '</div></li>';
+      '<time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(new Date(e.at).toLocaleTimeString('en-GB', { timeStyle: 'short' })) + '</time>' +
+      '<div class="d">' + (isNew ? '<span class="newtag">New</span> ' : '') + esc((e.repo || '').split('/')[1]) + (e.actor ? ' · ' + esc(e.actor) : '') + (e.detail ? ' · ' + esc(e.detail) : '') + '</div></li>';
     }).join('') + '</ul>').join('');
   }
 
@@ -267,35 +267,35 @@
       .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
     if (!list.length) {
       const q = encodeURIComponent((ui.repo ? 'repo:' + ui.repo : 'user:' + (state.owner || settings.owner)) + (pr ? ' is:pr' : ' is:issue') + ' is:closed');
-      $('work').innerHTML = '<div class="empty">' + (pr ? 'Aucune PR en attente' : 'Aucune issue ouverte') + (ui.q ? ' pour cette recherche' : '') + '.' +
-        '<br><a href="https://github.com/search?type=' + (pr ? 'pullrequests' : 'issues') + '&q=' + q + '" target="_blank" rel="noopener">Voir les ' + (pr ? 'PR' : 'issues') + ' fermées sur GitHub</a></div>';
+      $('work').innerHTML = '<div class="empty">' + (pr ? 'No PR waiting' : 'No open issue') + (ui.q ? ' for this search' : '') + '.' +
+        '<br><a href="https://github.com/search?type=' + (pr ? 'pullrequests' : 'issues') + '&q=' + q + '" target="_blank" rel="noopener">See closed ' + (pr ? 'PRs' : 'issues') + ' on GitHub</a></div>';
       return;
     }
     $('work').innerHTML = '<ul class="feed">' + list.map((i) => {
       const old = Date.now() - Date.parse(i.created_at) > 7 * DAY;
       const lamp = pr ? (i.draft ? 'info' : old ? 'warn' : 'ok') : 'issue';
-      const tag = pr ? (i.draft ? '<span class="tag">brouillon</span>' : '<span class="tag act">à relire</span>') : (i.labels || []).includes('fixed-on-dev') ? '<span class="tag ok">corrigée sur dev</span>' : '';
+      const tag = pr ? (i.draft ? '<span class="tag">draft</span>' : '<span class="tag act">to review</span>') : (i.labels || []).includes('fixed-on-dev') ? '<span class="tag ok">fixed on dev</span>' : '';
       return '<li><span class="lamp ' + lamp + '" aria-hidden="true"></span><a class="t" href="' + safeUrl(i.url) + '" target="_blank" rel="noopener">#' + i.number + ' ' + esc(i.title.replace(/^\[In-app report\]\s*/, '')) + '</a>' + tag +
         '<time datetime="' + esc(i.updated_at) + '">' + esc(ago(i.updated_at)) + '</time>' +
-        '<div class="d">' + esc(i.repo.split('/')[1]) + ' · ouverte ' + esc(ago(i.created_at)) + ' par ' + esc(i.user) + (i.comments ? ' · ' + plural(i.comments, 'commentaire') : '') + (i.draft ? ' · brouillon' : '') +
+        '<div class="d">' + esc(i.repo.split('/')[1]) + ' · opened ' + esc(ago(i.created_at)) + ' by ' + esc(i.user) + (i.comments ? ' · ' + plural(i.comments, 'comment') : '') + (i.draft ? ' · draft' : '') +
         (i.labels.length ? ' · ' + i.labels.map(esc).join(', ') : '') + '</div></li>';
     }).join('') + '</ul>';
   }
 
   function duration(r) {
-    if (r.status !== 'completed') return 'en cours';
+    if (r.status !== 'completed') return 'running';
     const s = Math.max(0, Math.round((Date.parse(r.updated_at) - Date.parse(r.run_started_at)) / 1000));
     return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0');
   }
   function runLabel(r) {
-    if (r.status !== 'completed') return ['running', 'En cours'];
-    return { success: ['ok', 'Réussi'], failure: ['fail', 'Échec'], cancelled: ['warn', 'Annulé'], timed_out: ['fail', 'Délai dépassé'], skipped: ['none', 'Ignoré'], startup_failure: ['fail', 'Échec au démarrage'] }[r.conclusion] || ['none', r.conclusion || '—'];
+    if (r.status !== 'completed') return ['running', 'Running'];
+    return { success: ['ok', 'Passed'], failure: ['fail', 'Failed'], cancelled: ['warn', 'Cancelled'], timed_out: ['fail', 'Timed out'], skipped: ['none', 'Skipped'], startup_failure: ['fail', 'Failed to start'] }[r.conclusion] || ['none', r.conclusion || '—'];
   }
-  const TRIGGER = { push: 'après envoi', pull_request: 'test de PR', pull_request_target: 'test de PR', schedule: 'planifié', workflow_dispatch: 'lancé à la main', release: 'version', repository_dispatch: 'déclenché par un autre dépôt', dynamic: 'tâche GitHub' };
+  const TRIGGER = { push: 'after push', pull_request: 'PR check', pull_request_target: 'PR check', schedule: 'scheduled', workflow_dispatch: 'started by hand', release: 'release', repository_dispatch: 'started by another repo', dynamic: 'GitHub job' };
   function renderCi() {
     const onlyFail = ui.seg.ci === 'fail';
     const rs = repos().filter((r) => inRepo(r.full_name) && (!onlyFail || worstCi(r) === 'fail'));
-    if (!rs.length) { $('cilist').innerHTML = '<div class="empty">' + (onlyFail ? 'Aucun dépôt avec une CI en échec.' : 'Aucun dépôt.') + '</div>'; return; }
+    if (!rs.length) { $('cilist').innerHTML = '<div class="empty">' + (onlyFail ? 'No repository with failing CI.' : 'No repository.') + '</div>'; return; }
     $('cilist').innerHTML = rs.map((r) => {
       const groups = Monitor.ciByBranch(r, r.runs, extraBranches()) || [];
       const order = (x) => { const i = groups.findIndex((g) => (g.pr ? x.event === 'pull_request' || x.event === 'pull_request_target' : g.branch === x.branch)); return i < 0 ? 99 : i; };
@@ -304,33 +304,33 @@
       const rows = runs.map((x) => {
         const [c, l] = runLabel(x);
         const g = order(x) < 99 ? groups[order(x)] : null;
-        const head = g ? (g.pr ? 'Pull requests' : 'Branche ' + g.branch) : 'Autres branches';
+        const head = g ? (g.pr ? 'Pull requests' : 'Branch ' + g.branch) : 'Other branches';
         const sep = head !== cur ? '<tr class="grp"><th colspan="5">' + esc(head) + '</th></tr>' : '';
         cur = head;
         return sep + '<tr><td><span class="pill ' + c + '">' + esc(l) + '</span></td><td><a href="' + safeUrl(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a><br><span class="when">' + esc(Monitor.friendly(x.title)) + '</span></td><td>' + esc(x.branch) + ' <span class="when">· ' + esc(TRIGGER[x.event] || x.event) + '</span></td><td class="num">' + esc(duration(x)) + '</td><td class="num"><span title="' + esc(fullDate(x.updated_at)) + '">' + esc(ago(x.updated_at)) + '</span></td></tr>';
       }).join('');
       return '<section class="drawer"><header><h2><a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><div class="cil">' + ciLine(r) + '</div></header>' +
-        (runs.length ? '<table class="runs"><thead><tr><th>Statut</th><th>Workflow</th><th>Branche</th><th class="num">Durée</th><th class="num">Quand</th></tr></thead><tbody>' + rows + '</tbody></table>'
-          : '<div class="empty">' + (r.runs ? 'Aucun workflow GitHub Actions.' : 'État de la CI pas encore lu.') + '</div>') + '</section>';
+        (runs.length ? '<table class="runs"><thead><tr><th>Status</th><th>Workflow</th><th>Branch</th><th class="num">Duration</th><th class="num">When</th></tr></thead><tbody>' + rows + '</tbody></table>'
+          : '<div class="empty">' + (r.runs ? 'No GitHub Actions workflow.' : 'CI status not read yet.') + '</div>') + '</section>';
     }).join('');
   }
 
   function renderSante() {
     const onlyBad = ui.seg.sante === 'bad';
     const rs = repos().filter((r) => inRepo(r.full_name) && !(r.ok === false && r.stars == null));
-    if (!rs.length) { $('health').innerHTML = '<div class="empty">Aucun dépôt lu.</div>'; return; }
+    if (!rs.length) { $('health').innerHTML = '<div class="empty">No repository read.</div>'; return; }
     const cards = rs.map((r) => {
       const hs = healthScore(r);
       const checks = healthOf(r).filter((c) => !onlyBad || c.ok === false);
       if (onlyBad && !checks.length) return '';
       const pct = hs.n ? Math.round((100 * hs.ok) / hs.n) : 0;
-      return '<section class="hcard"><header><div><h2><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><small>' + (hs.bad.length ? plural(hs.bad.length, 'point') + ' à corriger' : 'Tout est en ordre') + '</small></div>' +
-        '<div class="score ' + (hs.bad.length ? 'warn' : 'ok') + '" role="img" aria-label="' + hs.ok + ' points sur ' + hs.n + '"><b>' + hs.ok + '</b>/' + hs.n + '<i style="--p:' + pct + '%"></i></div></header><ul class="checks-list">' +
+      return '<section class="hcard"><header><div><h2><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><small>' + (hs.bad.length ? plural(hs.bad.length, 'check') + ' to fix' : 'All in order') + '</small></div>' +
+        '<div class="score ' + (hs.bad.length ? 'warn' : 'ok') + '" role="img" aria-label="' + hs.ok + ' checks out of ' + hs.n + '"><b>' + hs.ok + '</b>/' + hs.n + '<i style="--p:' + pct + '%"></i></div></header><ul class="checks-list">' +
         checks.map((c) => '<li class="' + (c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'unk') + '"><span class="mark" aria-hidden="true">' + (c.ok === true ? '✓' : c.ok === false ? '✗' : '?') + '</span><div><b>' + esc(c.label) + '</b>' +
-          (c.ok === null ? '<small>Pas encore lu.</small>' : c.detail ? '<small>' + esc(c.detail) + '</small>' : '') + '</div>' +
+          (c.ok === null ? '<small>Not read yet.</small>' : c.detail ? '<small>' + esc(c.detail) + '</small>' : '') + '</div>' +
           (c.ok === false && c.fix ? '<a class="lnk" href="' + safeUrl(c.fix.url) + '" target="_blank" rel="noopener">' + esc(c.fix.label) + '</a>' : '') + '</li>').join('') + '</ul></section>';
     }).join('');
-    $('health').innerHTML = cards || '<div class="empty">Rien à corriger dans ' + (ui.repo ? 'ce dépôt' : 'vos dépôts') + '.</div>';
+    $('health').innerHTML = cards || '<div class="empty">Nothing to fix in ' + (ui.repo ? 'this repository' : 'your repositories') + '.</div>';
   }
 
   function highlight(text) {
@@ -345,7 +345,7 @@
   }
   function renderSkills() {
     shownItems = skillsFiltered();
-    if (!shownItems.length) { $('cat').innerHTML = '<div class="empty">' + (allItems().length ? 'Aucun résultat pour ces filtres.' : 'Aucun agent ni skill trouvé dans les dépôts suivis.') + '</div>'; return; }
+    if (!shownItems.length) { $('cat').innerHTML = '<div class="empty">' + (allItems().length ? 'No result for these filters.' : 'No agent or skill found in the repositories followed.') + '</div>'; return; }
     const groups = new Map();
     shownItems.forEach((i, n) => { if (!groups.has(i.repo)) groups.set(i.repo, []); groups.get(i.repo).push([i, n]); });
     $('cat').innerHTML = [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([repo, list]) => {
@@ -354,11 +354,11 @@
       return '<section class="drawer"><header><h2><a href="https://github.com/' + esc(repo) + '" target="_blank" rel="noopener">' + esc(repo.split('/')[1]) + '</a></h2><span class="n">' + plural(a, 'agent') + ' · ' + plural(list.length - a, 'skill') + '</span></header><div class="cards">' +
         list.map(([i, n]) => {
           const br = i.branches || [i.branch];
-          const chips = [i.scope, br.length > 1 ? 'branches ' + br.join(', ') + (i.differs ? ' (versions différentes)' : '') : 'branche ' + br[0], i.model && 'modèle ' + i.model, ...(i.tools || []).slice(0, 8)].filter(Boolean);
+          const chips = [i.scope, br.length > 1 ? 'branches ' + br.join(', ') + (i.differs ? ' (versions differ)' : '') : 'branch ' + br[0], i.model && 'model ' + i.model, ...(i.tools || []).slice(0, 8)].filter(Boolean);
           return '<article class="card" id="c' + n + '"><div class="hd"><h3>' + highlight(i.name) + '</h3><span class="pill ' + i.kind + '">' + (i.kind === 'agent' ? 'Agent' : 'Skill') + '</span></div>' +
-            '<p class="desc">' + (i.description ? highlight(i.description) : 'Pas de description.') + '</p>' +
+            '<p class="desc">' + (i.description ? highlight(i.description) : 'No description.') + '</p>' +
             '<div class="chips">' + chips.map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div><div class="path">' + esc(i.path) + '</div>' +
-            '<div class="row"><a class="lnk" href="' + safeUrl(i.url) + '" target="_blank" rel="noopener">Ouvrir sur GitHub</a><button type="button" class="lnk" data-more="' + n + '" aria-expanded="false">Voir le contenu</button></div></article>';
+            '<div class="row"><a class="lnk" href="' + safeUrl(i.url) + '" target="_blank" rel="noopener">Open on GitHub</a><button type="button" class="lnk" data-more="' + n + '" aria-expanded="false">Show content</button></div></article>';
         }).join('') + '</div></section>';
     }).join('');
   }
@@ -369,7 +369,7 @@
   }
 
   const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills, sante: renderSante };
-  const TITLES = { apercu: 'Aperçu', activite: 'Activité', travaux: 'PR et issues', ci: 'Intégration continue', skills: 'Agents et skills', sante: 'Santé des dépôts' };
+  const TITLES = { apercu: 'Overview', activite: 'Activity', travaux: 'PRs and issues', ci: 'Continuous integration', skills: 'Agents and skills', sante: 'Repository health' };
   function renderCounts() {
     const all = repos();
     const set = (k, n, cls) => { const el = document.querySelector('[data-count="' + k + '"]'); if (!el) return; el.hidden = !n; el.textContent = n; el.className = 'count ' + (cls || ''); };
@@ -382,7 +382,7 @@
   function render() {
     renderHeader(); renderSeg(); renderCounts();
     $('pageTitle').textContent = TITLES[ui.tab];
-    document.title = TITLES[ui.tab] + ' · Mes dépôts';
+    document.title = TITLES[ui.tab] + ' · My repositories';
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== ui.tab; });
     document.querySelectorAll('[data-tab]').forEach((a) => { if (a.dataset.tab === ui.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     VIEWS[ui.tab]();
@@ -413,18 +413,18 @@
     if (!b) return;
     const c = $('c' + b.dataset.more), open = b.getAttribute('aria-expanded') === 'true';
     b.setAttribute('aria-expanded', String(!open));
-    b.textContent = open ? 'Voir le contenu' : 'Masquer le contenu';
+    b.textContent = open ? 'Show content' : 'Hide content';
     c.classList.toggle('full', !open);
     if (open) c.querySelector('pre')?.remove();
     else { const p = document.createElement('pre'); p.textContent = shownItems[Number(b.dataset.more)].body || '(vide)'; c.insertBefore(p, c.querySelector('.path')); }
   });
   async function copy(btn, text) {
     const label = btn.textContent;
-    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copié'; } catch { btn.textContent = 'Copie refusée'; }
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; } catch { btn.textContent = 'Copy refused'; }
     setTimeout(() => { btn.textContent = label; }, 1600);
   }
   $('cpJson').addEventListener('click', (e) => copy(e.currentTarget, JSON.stringify(skillsFiltered().map(({ body, ...rest }) => rest), null, 2)));
-  $('cpMd').addEventListener('click', (e) => copy(e.currentTarget, '| Type | Nom | Dépôt | Description |\n|---|---|---|---|\n' + skillsFiltered().map((i) => '| ' + [i.kind === 'agent' ? 'Agent' : 'Skill', '[' + i.name + '](' + i.url + ')', i.repo, (i.description || '').replace(/\|/g, '\\|').replace(/\s+/g, ' ')].join(' | ') + ' |').join('\n')));
+  $('cpMd').addEventListener('click', (e) => copy(e.currentTarget, '| Type | Name | Repository | Description |\n|---|---|---|---|\n' + skillsFiltered().map((i) => '| ' + [i.kind === 'agent' ? 'Agent' : 'Skill', '[' + i.name + '](' + i.url + ')', i.repo, (i.description || '').replace(/\|/g, '\\|').replace(/\s+/g, ' ')].join(' | ') + ' |').join('\n')));
 
   // ---------- Settings ----------
   function fillSettings() {
@@ -458,14 +458,14 @@
     const rate = {};
     let calls = 0;
     async function call(path, accept) {
-      if (stopFlag) throw Object.assign(new Error('Mise à jour arrêtée.'), { status: -1, fatal: true });
+      if (stopFlag) throw Object.assign(new Error('Update stopped.'), { status: -1, fatal: true });
       const key = (accept.includes('raw') ? 'r:' : 'j:') + path, cached = etags[key];
       const headers = { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' };
       if (token) headers.Authorization = 'Bearer ' + token;
       if (cached) headers['If-None-Match'] = cached.e;
       let res;
       try { res = await fetch('https://api.github.com' + path, { headers, cache: 'no-store' }); }
-      catch { throw Object.assign(new Error('Connexion à api.github.com impossible.'), { status: 0, fatal: true }); }
+      catch { throw Object.assign(new Error('Cannot connect to api.github.com.'), { status: 0, fatal: true }); }
       calls++;
       const rem = res.headers.get('x-ratelimit-remaining');
       if (rem != null) Object.assign(rate, { remaining: Number(rem), limit: Number(res.headers.get('x-ratelimit-limit')), reset: Number(res.headers.get('x-ratelimit-reset')) * 1000 });
@@ -477,11 +477,11 @@
         return body;
       }
       if ((res.status === 403 || res.status === 429) && rate.remaining === 0) {
-        throw Object.assign(new Error('Quota GitHub épuisé (' + rate.limit + ' requêtes/heure), reprise à ' + new Date(rate.reset).toLocaleTimeString('fr-FR', { timeStyle: 'short' }) + '. Un jeton dans les réglages relève la limite.'), { status: 429, fatal: true });
+        throw Object.assign(new Error('GitHub quota used up (' + rate.limit + ' requests/hour), resumes at ' + new Date(rate.reset).toLocaleTimeString('en-GB', { timeStyle: 'short' }) + '. A token in Settings raises the limit.'), { status: 429, fatal: true });
       }
-      if (res.status === 401) throw Object.assign(new Error('Jeton refusé par GitHub : corrigez-le ou retirez-le dans les réglages.'), { status: 401, fatal: true });
-      if (res.status === 404 && /^\/users\/[^/]+$/.test(path)) throw Object.assign(new Error('Compte GitHub « ' + path.split('/')[2] + ' » introuvable.'), { status: 404, fatal: true });
-      throw Object.assign(new Error('GitHub a répondu ' + res.status), { status: res.status });
+      if (res.status === 401) throw Object.assign(new Error('GitHub refused the token: fix or remove it in Settings.'), { status: 401, fatal: true });
+      if (res.status === 404 && /^\/users\/[^/]+$/.test(path)) throw Object.assign(new Error('GitHub account “' + path.split('/')[2] + '” not found.'), { status: 404, fatal: true });
+      throw Object.assign(new Error('GitHub answered ' + res.status), { status: res.status });
     }
     return { json: (p) => call(p, 'application/vnd.github+json'), raw: (p) => call(p, 'application/vnd.github.raw'), rate, calls: () => calls };
   }
@@ -501,12 +501,12 @@
   async function update() {
     if (busy || !live) return;
     const owner = settings.owner;
-    if (!owner) { setStatus('Indiquez un compte GitHub dans les réglages.', true); return; }
+    if (!owner) { setStatus('Enter a GitHub account in Settings.', true); return; }
     busy = true; stopFlag = false; $('go').disabled = true; $('stop').hidden = false; $('prog').style.width = '4%';
     const api = makeApi(settings.token);
     const prev = new Map((state.owner && state.owner.toLowerCase() === owner.toLowerCase() ? state.repos : []).map((r) => [r.full_name, r]));
     try {
-      setStatus('Lecture des dépôts publics…');
+      setStatus('Reading public repositories…');
       let type = state.owner && state.owner.toLowerCase() === owner.toLowerCase() ? state.ownerType : null;
       if (!type) type = (await api.json('/users/' + encodeURIComponent(owner))).type;
       const o = encodeURIComponent(owner);
@@ -536,14 +536,14 @@
         }
         done++;
         $('prog').style.width = (4 + (96 * done) / metas.length) + '%';
-        setStatus('Dépôts lus : ' + done + ' / ' + metas.length);
+        setStatus('Repositories read: ' + done + ' / ' + metas.length);
         return d;
       });
       state = { owner, ownerType: type, scannedAt: new Date().toISOString(), repos: details, events, rate: { ...api.rate } };
       source = 'live';
       persist();
       $('prog').style.width = '100%';
-      setStatus(api.calls() + ' requête' + (api.calls() > 1 ? 's' : '') + ' GitHub pour cette mise à jour.');
+      setStatus(api.calls() + ' GitHub request' + (api.calls() > 1 ? 's' : '') + ' for this update.');
       render();
     } catch (err) {
       setStatus(err.message, true);
@@ -564,7 +564,7 @@
     const every = Number(settings.every);
     if (live && !document.hidden && every > 0 && Date.now() - Date.parse(state.scannedAt || 0) > every * MIN) update();
   });
-  setInterval(() => { if (!document.hidden) renderHeader(); }, MIN); // keep "il y a…" current
+  setInterval(() => { if (!document.hidden) renderHeader(); }, MIN); // keep "… ago" current
 
   // ---------- Offline copy (for viewers that block the network, e.g. claude.ai) ----------
   async function standalone() {
@@ -586,8 +586,8 @@
     $('dl').hidden = false;
     $('dl').addEventListener('click', async (e) => {
       const b = e.currentTarget, label = b.textContent;
-      try { await dl.save({ filename: 'monitoring-depots.html', data: await standalone() }); b.textContent = 'Téléchargé'; }
-      catch { b.textContent = 'Téléchargement annulé'; }
+      try { await dl.save({ filename: 'repo-monitor.html', data: await standalone() }); b.textContent = 'Downloaded'; }
+      catch { b.textContent = 'Download cancelled'; }
       setTimeout(() => { b.textContent = label; }, 2000);
     });
   }
