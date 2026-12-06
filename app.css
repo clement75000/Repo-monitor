@@ -223,21 +223,43 @@ button.cib{border:0;min-height:0;cursor:pointer}
 .rel.due{color:var(--acc)!important}.rel.due a{color:var(--acc)}
 
 /* ---------- Activity by subject ---------- */
-.threads{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px}
-.thread{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
-.thread.new{border-color:color-mix(in srgb,var(--acc) 50%,var(--line))}
-.thread .hd{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
-.thread .hd>div{flex:1;min-width:0}.thread .hd .pill{flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis}
-.thread small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.thread h3{overflow-wrap:anywhere}
-.pill{max-width:100%}
-.thread small{color:var(--mute);font-size:12px}
-.thread h3{font:600 15px/1.35 Inter,sans-serif;letter-spacing:0;margin-top:2px}
-.warnline{margin:0;font-size:13px;color:var(--bad);display:flex;gap:8px;align-items:center}
-.steps{list-style:none;margin:0;padding:0 0 0 4px;border-left:2px solid var(--line2);display:grid;gap:6px}
-.steps li{display:grid;grid-template-columns:9px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px;margin-left:-8px}
+.threads{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px;align-items:start}
+/* Subject card: status edge on the left, a 4-step progress track, a compact event list, links in the footer */
+.thread{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:14px 16px 12px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.thread::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--line)}
+.thread.p-act::before{background:var(--acc)}.thread.p-warn::before{background:var(--warn)}.thread.p-ok::before{background:color-mix(in srgb,var(--ok) 70%,transparent)}
+.thread.s-done{background:color-mix(in srgb,var(--card) 92%,var(--bg))}
+.thread .hd{display:flex;gap:10px;justify-content:space-between;align-items:center}
+.thread .who{display:flex;gap:8px;align-items:center;min-width:0}
+.thread .trepo{font:700 12px/1.2 var(--disp);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.newdot{flex:none;font:700 11px/16px var(--disp);color:var(--acc);padding:0 6px;border-radius:4px;background:var(--acc-bg)}
+.thread .hd .pill{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis}
+.thread h3{font:600 15px/1.35 Inter,sans-serif;letter-spacing:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.track{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.track li{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;font-size:11px;line-height:1.2;color:var(--mute)}
+.track li::before{content:"";position:absolute;top:6px;right:50%;width:100%;height:2px;background:var(--line);z-index:0}
+.track li:first-child::before{display:none}
+.track i{position:relative;z-index:1;width:14px;height:14px;border-radius:50%;background:var(--card);border:2px solid var(--line)}
+.track li.done i{background:var(--ok);border-color:var(--ok)}
+.track li.done::before,.track li.now::before,.track li.bad::before{background:color-mix(in srgb,var(--ok) 60%,var(--line))}
+.track li.now i{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-bg)}
+.track li.now span{color:var(--acc);font-weight:600}
+.track li.bad i{background:var(--bad);border-color:var(--bad)}.track li.bad span{color:var(--bad);font-weight:600}
+.track li.skip i{border-style:dashed}.track li.skip span{text-decoration:line-through}
+.track li.done span{color:var(--ink)}
+.steps{list-style:none;margin:2px 0 0;padding:10px 0 0;border-top:1px solid var(--line2);display:grid;gap:7px}
+.steps li{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:10px;align-items:start;font-size:13px}
+.steps .lamp{width:8px;height:8px;margin-top:6px;box-shadow:none}
+.steps .ev{min-width:0;display:flex;flex-direction:column}
 .steps a{text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.steps a:hover{color:var(--acc)}
-.steps time{color:var(--mute);font-size:12px;white-space:nowrap}
-.steps .more-ev{display:block;margin-left:12px}
+.steps .sub{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.steps time{color:var(--mute);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums;padding-top:1px}
+.steps time.same{visibility:hidden}
+.moreev{align-self:flex-start;font-size:13px}
+.thread footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding-top:10px;border-top:1px solid var(--line2);font-size:12px}
+.thread .ref{font:700 12px/1 var(--disp);padding:6px 8px;border-radius:6px;background:var(--line2);color:var(--ink);text-decoration:none}
+.thread .ref:hover{background:var(--acc-bg);color:var(--acc)}
+.thread .last{margin-left:auto;color:var(--mute)}
 .linkbtn{min-height:28px;padding:0 6px;margin-left:-6px;border:0;background:transparent;color:var(--acc);font-size:12px;font-weight:600}
 .linkbtn:hover{text-decoration:underline}
 .times{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--line2);color:var(--mute);font-size:12px;font-weight:600}

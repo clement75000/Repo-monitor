@@ -232,22 +232,108 @@
     const top = actTop(all.length - list.length);
     if (!list.length) { $('feed').innerHTML = top + '<div class="empty">No subject' + (ui.q || afActive() ? ' for these filters' : ' in the last 90 days (GitHub keeps no more)') + '.' + (afActive() ? ' <button type="button" class="linkbtn" data-afreset>Reset filters</button>' : '') + '</div>'; return; }
     $('feed').innerHTML = top + '<p class="note" title="A fix PR is recognised from its branch name, e.g. fix/87-…">An issue, the PR that fixes it, its merge and the CI runs that followed, grouped together. ' + plural(loose.length, 'event') + ' with no subject are under “All”.</p><div class="threads">' +
-      list.slice(0, ui.shown.subject).map((t) => {
-        const n = (t.issue || t.pr);
-        const ciBad = t.events.find((e) => e.kind === 'run' && e.lamp === 'bad');
-        const status = subjectStatus(t);
-        const isNew = seenAt && t.at > seenAt;
-        const key = t.repo + '#' + n, open = ui.open.has(key);
-        const steps = t.events.slice(0, open ? t.events.length : 6).map((e) => '<li><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><a href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a><time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '">' + esc(ago(e.at)) + '</time></li>').join('');
-        const more = t.events.length > 6 ? '<li class="more-ev"><button type="button" class="linkbtn" data-expand="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show fewer' : '+ ' + plural(t.events.length - 6, 'older event')) + '</button></li>' : '';
-        const route = (t.events.find((e) => (e.kind === 'pr' || e.kind === 'merge') && / → /.test(e.detail || '')) || {}).detail;
-        const title = t.title ? t.title.replace(/^\[In-app report\]\s*/, '') : t.pr ? 'PR #' + t.pr + (route ? ': ' + route : '') : 'Subject #' + n;
-        return '<article class="thread' + (isNew ? ' new' : '') + '"><div class="hd"><div><small>' + esc(t.repo.split('/')[1]) + ' · ' + (t.issue ? 'issue #' + t.issue : '') + (t.issue && t.pr ? ' → ' : '') + (t.pr ? 'PR #' + t.pr : '') + '</small><h3>' + (isNew ? '<span class="newtag">New</span>' : '') + esc(title) + '</h3></div>' +
-          '<span class="pill ' + status[0] + '"' + (status[2] ? ' title="' + esc(status[2]) + '"' : '') + '>' + esc(status[1]) + '</span></div>' +
-          (ciBad ? '<p class="warnline"><span class="lamp bad" aria-hidden="true"></span>' + esc(ciBad.text) + '</p>' : '') +
-          '<ol class="steps">' + steps + more + '</ol></article>';
-      }).join('') + '</div>' + moreBtn(list.length, ui.shown.subject, 'subject', 'subject');
+      list.slice(0, ui.shown.subject).map(subjectCard).join('') + '</div>' + moreBtn(list.length, ui.shown.subject, 'subject', 'subject');
   }
+
+  // ---------- Subject card ----------
+  // Short times for dense lists: "now", "12 min", "19 h", "3 d", then a date.
+  function shortAgo(at) {
+    const s = (Date.now() - Date.parse(at)) / 1000;
+    if (!isFinite(s)) return '';
+    if (s < 60) return 'now';
+    if (s < 3600) return Math.round(s / 60) + ' min';
+    if (s < 86400) return Math.round(s / 3600) + ' h';
+    if (s < 7 * 86400) return Math.round(s / 86400) + ' d';
+    return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  }
+  // Where a subject stands, as four steps: [{ label, state: done | now | todo | bad | skip, at, note }]
+  function subjectTrack(t) {
+    const ev = t.events.slice().reverse(); // oldest first
+    const find = (f) => ev.find(f);
+    const merge = find((e) => e.kind === 'merge');
+    const prOpen = find((e) => e.kind === 'pr' && (e.act === 'opened' || / opened$/.test(e.text)));
+    const prClosed = !merge && find((e) => e.kind === 'pr' && (e.act === 'closed' || / closed$/.test(e.text)));
+    const base = merge && / → /.test(merge.detail || '') ? merge.detail.split(' → ')[1] : 'dev';
+    const runs = ev.filter((e) => e.kind === 'run');
+    const lastOf = (list) => list[list.length - 1];
+    const prRuns = runs.filter((e) => (!merge || e.at <= merge.at) && !/^Merge of PR/.test(e.detail || '') && e.branch !== base && e.branch !== 'main');
+    const afterRuns = merge ? runs.filter((e) => e.at >= merge.at && (e.branch === base || /^Merge of PR/.test(e.detail || ''))) : [];
+    const runStep = (list, label) => {
+      const r = lastOf(list.filter((e) => e.lamp !== 'warn')) || lastOf(list);
+      if (!r) return { label, state: 'todo' };
+      return { label, state: r.lamp === 'bad' ? 'bad' : r.lamp === 'running' ? 'now' : 'done', at: r.at, note: r.text };
+    };
+    if (t.issue) {
+      const issueOpen = find((e) => e.kind === 'issue' && (e.act === 'opened' || / opened$/.test(e.text)));
+      const closed = lastOf(ev.filter((e) => e.kind === 'issue' && (e.act === 'closed' || / closed$/.test(e.text))));
+      const reopened = closed && ev.some((e) => e.kind === 'issue' && e.act === 'reopened' && e.at > closed.at);
+      const isClosed = (closed && !reopened) || (t.open !== 'issue' && !!closed);
+      const fixBad = prRuns.length && lastOf(prRuns).lamp === 'bad';
+      return [
+        { label: 'Reported', state: 'done', at: issueOpen && issueOpen.at },
+        { label: 'Fix PR', state: t.pr ? (fixBad ? 'bad' : 'done') : isClosed ? 'skip' : 'now', at: prOpen && prOpen.at, note: fixBad ? lastOf(prRuns).text : '' },
+        { label: 'Merged', state: merge ? 'done' : prClosed ? 'skip' : t.pr && !isClosed ? 'now' : isClosed ? 'skip' : 'todo', at: merge && merge.at },
+        { label: isClosed ? 'Closed' : merge ? 'Closes at release' : 'Closed', state: isClosed ? 'done' : merge ? 'now' : 'todo', at: closed && closed.at },
+      ];
+    }
+    return [
+      { label: 'Opened', state: 'done', at: prOpen && prOpen.at },
+      runStep(prRuns, 'Checks'),
+      { label: prClosed ? 'Closed' : 'Merged', state: merge ? 'done' : prClosed ? 'skip' : 'now', at: (merge || prClosed || {}).at },
+      merge ? runStep(afterRuns, 'CI after merge') : { label: 'CI after merge', state: prClosed ? 'skip' : 'todo' },
+    ];
+  }
+  // Back-to-back CI runs with the same result on the same branch become one row.
+  function compactEvents(events) {
+    const out = [];
+    for (const e of events) {
+      const last = out[out.length - 1];
+      if (e.kind === 'run' && last && last.kind === 'run' && last.lamp === e.lamp && last.branch === e.branch) {
+        last.names.push((e.text.match(/“([^”]+)”/) || [])[1] || '');
+        last.first = e.at;
+        continue;
+      }
+      out.push(e.kind === 'run' ? { ...e, names: [(e.text.match(/“([^”]+)”/) || [])[1] || ''], first: e.at } : { ...e });
+    }
+    return out.map((e) => {
+      if (e.kind !== 'run') return e;
+      const verb = e.lamp === 'ok' ? 'passed' : e.lamp === 'bad' ? 'failed' : e.lamp === 'running' ? 'running' : 'cancelled';
+      const names = [...new Set(e.names)].filter(Boolean);
+      return { ...e, text: 'CI ' + verb + ' on ' + e.branch, sub: names.length === 1 && names[0] === 'CI' ? '' : names.join(', ') };
+    });
+  }
+  const TRACK_TIP = { done: 'done', now: 'in progress', todo: 'not yet', bad: 'failed', skip: 'skipped' };
+  function subjectCard(t) {
+    const n = t.issue || t.pr;
+    const status = subjectStatus(t);
+    const isNew = seenAt && t.at > seenAt;
+    const key = t.repo + '#' + n, open = ui.open.has(key);
+    const track = subjectTrack(t);
+    const rows = compactEvents(t.events);
+    const LIMIT = 4;
+    let prevTime = '';
+    const steps = rows.slice(0, open ? rows.length : LIMIT).map((e) => {
+      const tm = shortAgo(e.at), show = tm !== prevTime;
+      prevTime = tm;
+      return '<li><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><div class="ev"><a href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a>' +
+        (e.sub ? '<span class="sub">' + esc(e.sub) + '</span>' : '') + '</div>' +
+        '<time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '"' + (show ? '' : ' class="same"') + '>' + esc(tm) + '</time></li>';
+    }).join('');
+    const more = rows.length > LIMIT ? '<button type="button" class="linkbtn moreev" data-expand="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show fewer' : 'Show ' + plural(rows.length - LIMIT, 'older event')) + '</button>' : '';
+    const route = (t.events.find((e) => (e.kind === 'pr' || e.kind === 'merge') && / → /.test(e.detail || '')) || {}).detail;
+    const title = t.title ? t.title.replace(/^\[In-app report\]\s*/, '') : t.pr ? (route ? 'Merge ' + route.replace(' → ', ' into ') : 'PR #' + t.pr) : 'Subject #' + n;
+    const gh = 'https://github.com/' + t.repo;
+    const links = (t.issue ? '<a class="ref" href="' + safeUrl(gh + '/issues/' + t.issue) + '" target="_blank" rel="noopener">Issue #' + t.issue + '</a>' : '') +
+      (t.pr ? '<a class="ref" href="' + safeUrl(gh + '/pull/' + t.pr) + '" target="_blank" rel="noopener">PR #' + t.pr + '</a>' : '');
+    const trackHtml = '<ol class="track" aria-label="Progress">' + track.map((st) => '<li class="' + st.state + '" title="' + esc(st.label + ': ' + TRACK_TIP[st.state] + (st.at ? ', ' + fullDate(st.at) : '') + (st.note ? ' (' + st.note + ')' : '')) + '"><i aria-hidden="true"></i><span>' + esc(st.label) + '</span></li>').join('') + '</ol>';
+    return '<article class="thread s-' + status[3] + ' p-' + status[0] + '">' +
+      '<header class="hd"><div class="who"><span class="trepo">' + esc(t.repo.split('/')[1]) + '</span>' + (isNew ? '<span class="newdot" title="New since your last visit">New</span>' : '') + '</div>' +
+      '<span class="pill ' + status[0] + '"' + (status[2] ? ' title="' + esc(status[2]) + '"' : '') + '>' + esc(status[1]) + '</span></header>' +
+      '<h3>' + esc(title) + '</h3>' + trackHtml +
+      '<ol class="steps">' + steps + '</ol>' + more +
+      '<footer>' + links + '<span class="last" title="' + esc(fullDate(t.at)) + '">Last activity ' + esc(ago(t.at)) + '</span></footer></article>';
+  }
+
 
   // ---------- Activity: colour key and filters ----------
   const isBot = (a) => !!a && (/\[bot\]$|-bot$/i.test(a) || a === 'github-actions');
