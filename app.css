@@ -211,6 +211,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
 .grid th,.grid td{padding:10px 12px;text-align:left;border-top:1px solid var(--line2);vertical-align:middle}
 .grid thead th{border-top:0;font-size:12px;font-weight:600;color:var(--mute);background:var(--raised)}
 .grid tbody th{font:700 14px var(--disp);position:sticky;left:0;background:var(--card);z-index:1}
+.grid thead th:first-child{position:sticky;left:0;z-index:2}
+.grid tbody th,.grid thead th:first-child{box-shadow:1px 0 0 var(--line2)}
 .grid tbody th a{text-decoration:none}.grid tbody th a:hover{color:var(--acc)}
 .grid tbody tr:hover td,.grid tbody tr:hover th{background:var(--raised)}
 .grid .num{text-align:right}
@@ -345,6 +347,17 @@ button.cib{border:0;min-height:0;cursor:pointer}
   .seg.small{width:auto}.seg.small button{flex:none}
   .phone-only{display:inline-flex!important}
   .tabs a{font-size:10px}
-  .grid th,.grid td{padding:9px 10px}
+  /* Repo grid on phones: one block per repo instead of a sideways-scrolling table */
+  .gridwrap{overflow:visible}
+  .grid,.grid tbody{display:block;white-space:normal}.grid thead{display:none}
+  .grid tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-top:1px solid var(--line2)}.grid tr:first-child{border-top:0}
+  .grid tr::after{content:"";order:3;flex-basis:100%;height:0;margin-top:-4px}
+  .grid th,.grid td{display:block;border:0;padding:0;background:none!important;box-shadow:none!important;position:static}
+  .grid tbody th{order:0;flex:1 1 0;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .grid td.hl{order:1}.grid td.lp{order:2;font-size:12px}
+  .grid td[data-l]{order:4;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .grid td[data-l]::before{content:attr(data-l);font-size:12px;color:var(--mute)}
+  .grid td.na{display:none}
+  .grid td[colspan]{order:4;flex-basis:100%;font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}.lamp.running{animation:none}.more summary::before{transition:none}}
