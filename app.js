@@ -125,34 +125,69 @@
     const h = healthOf(r).filter((c) => c.ok !== null);
     return { ok: h.filter((c) => c.ok).length, n: h.length, bad: h.filter((c) => !c.ok) };
   }
-  function ciCell(r, names) {
+  // Inner HTML of one grid value, shared by the table (wide screens) and the accordions (phones). null = nothing to show.
+  function ciBadge(r, names) {
     const g = (Monitor.ciByBranch(r, r.runs, extraBranches()) || []).find((x) => !x.pr && names.includes(x.branch));
-    const lab = ' data-l="' + (names[0] === 'main' ? 'main' : 'dev') + '"';
-    if (!g) return '<td class="mute na"' + lab + '>—</td>';
+    if (!g) return null;
     const run = g.failing[0] || g.runs[0];
     const txt = CI_MARK[g.state] + ' ' + (g.state === 'none' ? 'nothing recent' : CI_WORD[g.state]);
-    return '<td' + lab + '><' + (run ? 'a href="' + safeUrl(run.url) + '" target="_blank" rel="noopener"' : 'span') + ' class="cib ' + g.state + '">' + esc(txt) + '</' + (run ? 'a' : 'span') + '></td>';
+    return { state: g.state, html: '<' + (run ? 'a href="' + safeUrl(run.url) + '" target="_blank" rel="noopener"' : 'span') + ' class="cib ' + g.state + '">' + esc(txt) + '</' + (run ? 'a' : 'span') + '>' };
   }
   function releaseText(rel) {
     if (!rel) return '';
     if (!rel.ahead) return rel.head + ' is up to date with ' + rel.base;
     return rel.head + ' is ' + plural(rel.ahead, 'commit') + ' ahead of ' + rel.base + (rel.prs.length ? ', including ' + plural(rel.prs.length, 'merged PR') : '') + (rel.since ? ', the oldest ' + ago(rel.since) : '');
   }
+  function gridCells(r) {
+    const prs = (r.issues || []).filter((i) => i.pr && !i.draft).length, iss = (r.issues || []).filter((i) => !i.pr).length;
+    const rel = r.release, hs = healthScore(r), fn = esc(r.full_name);
+    const due = !!(rel && rel.ahead && rel.prs.length >= 3);
+    return {
+      prs, iss, due, hs,
+      main: ciBadge(r, ['main', 'master']), dev: ciBadge(r, ['dev', 'develop']),
+      prsBtn: '<button type="button" class="cnum' + (prs ? ' act' : '') + '" data-focus="' + fn + '" data-go="travaux" data-seg-go="pr">' + prs + '</button>',
+      issBtn: '<button type="button" class="cnum" data-focus="' + fn + '" data-go="travaux" data-seg-go="issue">' + iss + '</button>',
+      rel: !rel ? null : !rel.ahead ? '<span class="cib ok">up to date</span>'
+        : '<a class="cib ' + (due ? 'due' : 'none') + '" href="' + safeUrl(rel.url) + '" target="_blank" rel="noopener" title="' + esc(releaseText(rel)) + '">+' + rel.ahead + ' commits' + (rel.prs.length ? ' · ' + rel.prs.length + ' PR' + (rel.prs.length > 1 ? 's' : '') : '') + '</a>',
+      relText: releaseText(rel),
+      healthCls: !hs.n ? 'none' : hs.bad.length ? 'warn' : 'ok',
+      healthTxt: hs.n ? hs.ok + '/' + hs.n : '—',
+      healthBtn: '<button type="button" class="cib ' + (!hs.n ? 'none' : hs.bad.length ? 'warn' : 'ok') + '" data-focus="' + fn + '" data-go="sante" title="' + esc(hs.bad.map((c) => c.label).join(', ') || 'All in order') + '">' + (hs.n ? hs.ok + '/' + hs.n : '—') + '</button>',
+    };
+  }
+  const td = (x) => x ? '<td>' + (x.html || x) + '</td>' : '<td class="mute">—</td>';
   function renderGrid(rs) {
+    const unread = (r) => r.ok === false && r.stars == null;
+    const link = (r) => '<a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a>';
     const rows = rs.map((r) => {
-      if (r.ok === false && r.stars == null) return '<tr><th scope="row"><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></th><td colspan="7" class="mute">Not read yet: it will be at the next online update.</td></tr>';
-      const prs = (r.issues || []).filter((i) => i.pr && !i.draft).length, iss = (r.issues || []).filter((i) => !i.pr).length;
-      const rel = r.release, hs = healthScore(r);
-      const relCell = !rel ? '<td class="mute na" data-l="dev → main">—</td>' : !rel.ahead ? '<td data-l="dev → main"><span class="cib ok">up to date</span></td>'
-        : '<td data-l="dev → main"><a class="cib ' + (rel.prs.length >= 3 ? 'due' : 'none') + '" href="' + safeUrl(rel.url) + '" target="_blank" rel="noopener" title="' + esc(releaseText(rel)) + '">+' + rel.ahead + ' commits' + (rel.prs.length ? ' · ' + rel.prs.length + ' PR' + (rel.prs.length > 1 ? 's' : '') : '') + '</a></td>';
-      return '<tr><th scope="row"><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></th>' +
-        ciCell(r, ['main', 'master']) + ciCell(r, ['dev', 'develop']) +
-        '<td data-l="PRs"><button type="button" class="cnum' + (prs ? ' act' : '') + '" data-focus="' + esc(r.full_name) + '" data-go="travaux" data-seg-go="pr">' + prs + '</button></td>' +
-        '<td data-l="Issues"><button type="button" class="cnum" data-focus="' + esc(r.full_name) + '" data-go="travaux" data-seg-go="issue">' + iss + '</button></td>' + relCell +
-        '<td class="hl"><button type="button" class="cib ' + (!hs.n ? 'none' : hs.bad.length ? 'warn' : 'ok') + '" data-focus="' + esc(r.full_name) + '" data-go="sante" title="' + esc(hs.bad.map((c) => c.label).join(', ') || 'All in order') + '">' + (hs.n ? hs.ok + '/' + hs.n : '—') + '</button></td>' +
-        '<td class="mute num lp">' + esc(ago(r.pushed_at)) + '</td></tr>';
+      if (unread(r)) return '<tr><th scope="row">' + link(r) + '</th><td colspan="7" class="mute">Not read yet: it will be at the next online update.</td></tr>';
+      const c = gridCells(r);
+      return '<tr><th scope="row">' + link(r) + '</th>' + td(c.main) + td(c.dev) + '<td>' + c.prsBtn + '</td><td>' + c.issBtn + '</td>' + td(c.rel) +
+        '<td>' + c.healthBtn + '</td><td class="mute num">' + esc(ago(r.pushed_at)) + '</td></tr>';
     }).join('');
-    return '<div class="gridwrap"><table class="grid"><thead><tr><th scope="col">Repository</th><th scope="col">CI main</th><th scope="col">CI dev</th><th scope="col">PRs to review</th><th scope="col">Issues</th><th scope="col">dev → main</th><th scope="col">Health</th><th scope="col" class="num">Last push</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    const table = '<div class="gridwrap"><table class="grid"><thead><tr><th scope="col">Repository</th><th scope="col">CI main</th><th scope="col">CI dev</th><th scope="col">PRs to review</th><th scope="col">Issues</th><th scope="col">dev → main</th><th scope="col">Health</th><th scope="col" class="num">Last push</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+
+    // Phones: one accordion per repo. The summary carries what needs attention; the rest opens on tap.
+    const acc = rs.map((r) => {
+      const key = 'repo:' + r.full_name, open = ui.open.has(key) ? ' open' : '';
+      if (unread(r)) return '<details class="racc" data-key="' + esc(key) + '"' + open + '><summary><span class="nm">' + esc(r.name) + '</span><span class="pill info">Not read yet</span></summary>' +
+        '<div class="bd"><p class="mute">It will be read at the next online update.</p><div class="ft">' + link(r).replace('>' + esc(r.name) + '<', '>Open on GitHub<') + '</div></div></details>';
+      const c = gridCells(r);
+      const ciFail = [c.main, c.dev].some((x) => x && x.state === 'fail');
+      const ciRun = [c.main, c.dev].some((x) => x && x.state === 'running');
+      const lamp = ciFail ? 'bad' : c.prs ? 'act' : c.due ? 'act' : ciRun ? 'running' : c.healthCls === 'warn' ? 'warn' : 'ok';
+      const hints = (ciFail ? '<span class="pill bad">✗ CI</span>' : '') + (c.prs ? '<span class="pill act">' + plural(c.prs, 'PR') + '</span>' : '') + (c.due ? '<span class="pill act">release due</span>' : '');
+      const line = (label, val) => val ? '<dt>' + esc(label) + '</dt><dd>' + (val.html || val) + '</dd>' : '';
+      return '<details class="racc" data-key="' + esc(key) + '"' + open + '><summary>' +
+        '<span class="lamp ' + lamp + '" aria-hidden="true"></span><span class="nm">' + esc(r.name) + '</span>' + hints +
+        '<span class="cib ' + c.healthCls + '" title="Health">' + c.healthTxt + '</span><span class="ago">' + esc(ago(r.pushed_at)) + '</span></summary>' +
+        '<div class="bd"><dl>' + line('CI main', c.main) + line('CI dev', c.dev) + line('PRs to review', c.prsBtn) + line('Issues', c.issBtn) +
+        line('dev → main', c.rel && c.relText ? c.rel + '<small>' + esc(c.relText) + '</small>' : c.rel) + line('Health', c.healthBtn) + '</dl>' +
+        '<div class="ft"><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' +
+        '<button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="activite">Activity</button>' +
+        '<button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="ci">CI</button></div></div></details>';
+    }).join('');
+    return table + '<div class="raccs">' + acc + '</div>';
   }
 
   function renderApercu() {
@@ -567,6 +602,7 @@
     ui.af[f.dataset.af] = f.type === 'checkbox' ? f.checked : f.value;
     store.set('rm.actfilters', JSON.stringify(ui.af)); resetShown(); renderActivite();
   });
+  $('repos').addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.key; if (!k) return; if (e.target.open) ui.open.add(k); else ui.open.delete(k); }, true);
   $('feed').addEventListener('toggle', (e) => { if (e.target.classList.contains('legend')) store.set('rm.legend', e.target.open ? 'open' : null); }, true);
   document.querySelector('main').addEventListener('click', (e) => {
     if (e.target.closest('[data-afreset]')) { ui.af = { ...AF0 }; store.set('rm.actfilters', null); resetShown(); renderActivite(); return; }

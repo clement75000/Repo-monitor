@@ -216,6 +216,22 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
 .grid tbody th a{text-decoration:none}.grid tbody th a:hover{color:var(--acc)}
 .grid tbody tr:hover td,.grid tbody tr:hover th{background:var(--raised)}
 .grid .num{text-align:right}
+.raccs{display:none;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--shadow);overflow:hidden}
+.racc+.racc{border-top:1px solid var(--line2)}
+.racc summary{display:flex;align-items:center;gap:8px;min-height:54px;padding:10px 14px;cursor:pointer;list-style:none}
+.racc summary::-webkit-details-marker{display:none}
+.racc summary::after{content:"";flex:none;width:7px;height:7px;margin:0 2px 3px 4px;border-right:1.5px solid var(--mute);border-bottom:1.5px solid var(--mute);transform:rotate(45deg);transition:transform .15s}
+.racc[open] summary::after{transform:rotate(-135deg);margin-bottom:-3px}
+.racc[open] summary{background:var(--raised)}
+.racc .nm{flex:1 1 auto;min-width:0;font:700 15px var(--disp);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.racc .ago{flex:none;font-size:12px;color:var(--mute);white-space:nowrap}
+.racc .pill{flex:none}
+.racc .bd{padding:4px 14px 14px 31px}
+.racc dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;align-items:center;margin:8px 0 0}
+.racc dt{font-size:13px;color:var(--mute);align-self:start;line-height:30px}.racc dd{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.racc dd small{flex-basis:100%;font-size:12px;color:var(--mute)}
+.racc .ft{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line2);font-size:14px}
+.racc .ft a{color:var(--acc);font-weight:600;text-decoration:none}
 .mute{color:var(--mute)}
 .cnum{min-height:28px;min-width:36px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:transparent;font:700 13px var(--disp);color:var(--mute)}
 .cnum.act{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
@@ -347,17 +363,7 @@ button.cib{border:0;min-height:0;cursor:pointer}
   .seg.small{width:auto}.seg.small button{flex:none}
   .phone-only{display:inline-flex!important}
   .tabs a{font-size:10px}
-  /* Repo grid on phones: one block per repo instead of a sideways-scrolling table */
-  .gridwrap{overflow:visible}
-  .grid,.grid tbody{display:block;white-space:normal}.grid thead{display:none}
-  .grid tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-top:1px solid var(--line2)}.grid tr:first-child{border-top:0}
-  .grid tr::after{content:"";order:3;flex-basis:100%;height:0;margin-top:-4px}
-  .grid th,.grid td{display:block;border:0;padding:0;background:none!important;box-shadow:none!important;position:static}
-  .grid tbody th{order:0;flex:1 1 0;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .grid td.hl{order:1}.grid td.lp{order:2;font-size:12px}
-  .grid td[data-l]{order:4;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-  .grid td[data-l]::before{content:attr(data-l);font-size:12px;color:var(--mute)}
-  .grid td.na{display:none}
-  .grid td[colspan]{order:4;flex-basis:100%;font-size:13px}
+  /* Repo grid on phones: one accordion per repo instead of the table */
+  .repos-grid .gridwrap{display:none}.raccs{display:flex}
 }
-@media(prefers-reduced-motion:reduce){.bar i{transition:none}.lamp.running{animation:none}.more summary::before{transition:none}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}.lamp.running{animation:none}.more summary::before{transition:none}.racc summary::after{transition:none}}
