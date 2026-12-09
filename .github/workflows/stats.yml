@@ -1,0 +1,53 @@
+# Gathers the Stats page figures and commits stats.json. Started by the "Refresh stats" button of the app
+# (workflow_dispatch, with the repositories the app follows); the daily Claude scheduled task does the same job.
+name: Stats
+
+on:
+  workflow_dispatch:
+    inputs:
+      repos:
+        description: 'Repositories, owner/name comma-separated (empty: every public repository of the owner)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stats
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Gather
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOS: ${{ inputs.repos }}
+        run: |
+          if [ -z "$REPOS" ]; then
+            REPOS=$(gh api "users/${GITHUB_REPOSITORY_OWNER}/repos?type=owner&per_page=100" \
+              --jq '[.[] | select(.private | not) | select(.fork | not) | select(.archived | not) | .full_name] | join(",")')
+          fi
+          if ! printf '%s' "$REPOS" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(,[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)*$'; then
+            echo "Invalid repository list: $REPOS" >&2; exit 2
+          fi
+          # Exit code 1: some repositories failed and keep their previous figures; still save.
+          node collect-stats.mjs "$REPOS" --out stats.json --tz Europe/Paris || [ $? -eq 1 ]
+          node -e 'const s=JSON.parse(require("fs").readFileSync("stats.json","utf8")); if(!s.repos||!Object.keys(s.repos).length) process.exit(1)'
+      - name: Save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stats.json
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "Stats: refresh ($(date -u +%F))"
+          git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
