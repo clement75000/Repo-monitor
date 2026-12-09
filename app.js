@@ -563,97 +563,22 @@
   }
 
   let statsWidth = 0;
-  const poll = { busy: false, msg: '', state: '' };
   function renderStats() {
     const el = $('stats');
     statsWidth = el.clientWidth;
-    el.innerHTML = StatsView.render(statsData, { repo: ui.repo, width: statsWidth, ago, polling: poll.busy, pollMsg: poll.msg, pollState: poll.state });
+    el.innerHTML = StatsView.render(statsData, { repo: ui.repo, width: statsWidth, ago });
   }
-  /** Reads stats.json again (the scheduled task rewrites it once a day). Returns new | same | missing | error. */
   async function loadStats() {
     try {
-      const res = await fetch('stats.json?t=' + Date.now(), { cache: 'no-store' });
-      if (!res.ok) return res.status === 404 ? 'missing' : 'error';
+      const res = await fetch('stats.json', { cache: 'no-cache' });
+      if (!res.ok) return;
       const s = await res.json();
-      if (!s || !s.repos) return 'error';
-      if (statsData && statsData.generatedAt >= s.generatedAt) return 'same';
+      if (!s || !s.repos || (statsData && statsData.generatedAt >= s.generatedAt)) return;
       statsData = s;
       store.set('rm.stats', JSON.stringify(s));
       if (ui.tab === 'stats') renderStats();
-      return 'new';
-    } catch { return 'error'; }
+    } catch {}
   }
-  // ---------- "Refresh stats": gather new figures now ----------
-  // The figures are gathered by collect-stats.mjs, which needs git: a browser can't run it, so the button
-  // starts the app repository's "Stats" GitHub Actions workflow, follows the run, then reads the new stats.json.
-  // That needs a token with Actions: read and write on that repository; without one it only re-reads the file.
-  function statsRepo() {
-    const h = location.hostname;
-    if (/\.github\.io$/i.test(h)) {
-      const owner = h.split('.')[0], seg = location.pathname.split('/').filter(Boolean)[0];
-      return owner + '/' + (seg && !/\.html?$/i.test(seg) ? seg : h);
-    }
-    return (settings.owner || 'clement75000') + '/Repo-monitor';
-  }
-  const WORKFLOW = 'stats.yml';
-  function say(state, msg) { poll.state = state; poll.msg = msg; renderStats(); }
-  async function gh(path, init) {
-    const res = await fetch('https://api.github.com' + path, { cache: 'no-store', ...init, headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', Authorization: 'Bearer ' + settings.token, ...(init && init.headers) } });
-    if (!res.ok) throw Object.assign(new Error('GitHub answered ' + res.status), { status: res.status });
-    return res.status === 204 ? null : res.json();
-  }
-  async function refreshStats() {
-    if (poll.busy) return;
-    const reread = async (prefix) => {
-      const r = await loadStats();
-      const when = statsData ? ago(statsData.generatedAt) : '';
-      return { new: ['ok', 'New statistics loaded, gathered ' + when + '.'], same: ['', prefix + 'The latest figures were gathered ' + when + '.'],
-        missing: ['err', prefix + 'There is no stats.json next to the app yet.'], error: ['err', prefix + 'Could not read stats.json' + (navigator.onLine === false ? ': you are offline.' : '.')] }[r];
-    };
-    poll.busy = true;
-    try {
-      if (!settings.token || !live) {
-        say('', 'Checking stats.json…');
-        const [st, msg] = await reread(!live ? 'GitHub can’t be reached from here, so only the saved file was read. ' : 'To gather new figures from here, add a GitHub token with Actions: read and write on ' + statsRepo() + ' in Settings. ');
-        poll.busy = false; say(st, msg); return;
-      }
-      const repo = statsRepo(), base = '/repos/' + repo + '/actions/workflows/' + WORKFLOW;
-      const followed = repos().filter((r) => r.ok !== false || r.stars != null).map((r) => r.full_name).join(',');
-      const since = Date.now() - 10000;
-      say('', 'Starting the Stats workflow on ' + repo + '…');
-      try { await gh(base + '/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { repos: followed } }) }); }
-      catch (e) {
-        poll.busy = false;
-        say('err', e.status === 403 || e.status === 404 || e.status === 422
-          ? 'GitHub refused to start the Stats workflow on ' + repo + ' (' + e.status + '): give the token Actions: read and write on that repository, and check that .github/workflows/' + WORKFLOW + ' is on main.'
-          : e.status === 401 ? 'GitHub refused the token: fix it in Settings.' : 'Could not start the Stats workflow: ' + e.message + '.');
-        return;
-      }
-      // Follow the run: GitHub lists it a few seconds after the request; gathering takes about a minute.
-      const t0 = Date.now();
-      let run = null;
-      while (Date.now() - t0 < 12 * MIN) {
-        await new Promise((r) => setTimeout(r, run ? 6000 : 3000));
-        const list = await gh(base + '/runs?event=workflow_dispatch&branch=main&per_page=5');
-        run = (list.workflow_runs || []).find((x) => Date.parse(x.created_at) >= since) || null;
-        const secs = Math.round((Date.now() - t0) / 1000);
-        if (!run) { say('', 'Waiting for GitHub to start the run… (' + secs + ' s)'); continue; }
-        if (run.status !== 'completed') { say('', 'Gathering the statistics on GitHub: ' + run.status.replace('_', ' ') + ' (' + secs + ' s).'); continue; }
-        break;
-      }
-      if (!run || run.status !== 'completed') { poll.busy = false; say('err', 'The Stats workflow is taking long: it will save stats.json when done. Press again later to load it.'); return; }
-      if (run.conclusion !== 'success') { poll.busy = false; say('err', 'The Stats workflow ' + (run.conclusion || 'stopped') + '. See ' + run.html_url); return; }
-      // Read the new file straight from the repository: GitHub Pages takes a minute or two to publish it.
-      const file = await gh('/repos/' + repo + '/contents/stats.json?ref=main', { headers: { Accept: 'application/vnd.github.raw' } }).catch(() => null);
-      if (file && file.repos && (!statsData || file.generatedAt > statsData.generatedAt)) { statsData = file; store.set('rm.stats', JSON.stringify(file)); }
-      poll.busy = false;
-      say('ok', 'Statistics gathered ' + ago(statsData.generatedAt) + ' and saved in stats.json.');
-    } catch (e) {
-      poll.busy = false;
-      say('err', 'Refresh stopped: ' + e.message + '.');
-    }
-  }
-
 
   const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills, sante: renderSante, stats: renderStats, settings: () => {} };
   const TITLES = { apercu: 'Overview', activite: 'Activity', travaux: 'PRs and issues', ci: 'Continuous integration', skills: 'Agents and skills', sante: 'Repository health', stats: 'Statistics', settings: 'Settings' };
@@ -685,7 +610,6 @@
     ui.tab = VIEWS[h] ? h : 'apercu';
     // Fill the form only on arrival, so a background refresh never overwrites what is being typed.
     if (ui.tab === 'settings' && prev !== 'settings') { fillSettings(); $('saved').textContent = ''; }
-    if (ui.tab === 'stats' && prev !== 'stats') { poll.msg = ''; loadStats(); }
     render();
   }
   window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
@@ -907,7 +831,6 @@
   if (!standaloneMode && /iPhone|iPad|iPod/.test(navigator.userAgent) && location.protocol === 'https:') $('install').hidden = false;
 
   StatsView.attach($('stats'));
-  $('stats').addEventListener('click', (e) => { if (e.target.closest('[data-statsrefresh]')) refreshStats(); });
   window.addEventListener('resize', () => {
     clearTimeout(renderStats.t);
     renderStats.t = setTimeout(() => { if (ui.tab === 'stats' && $('stats').clientWidth !== statsWidth) renderStats(); }, 150);

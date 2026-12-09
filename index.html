@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=22">
+<link rel="stylesheet" href="app.css?v=21">
 </head>
 <body>
 <div class="shell">
@@ -92,7 +92,7 @@
       <label>Other branches for agents and skills <small>comma-separated, e.g. dev</small><input type="text" id="branches" spellcheck="false"></label>
       <label>Automatic refresh
         <select id="every"><option value="5">Every 5 min</option><option value="15" selected>Every 15 min</option><option value="30">Every 30 min</option><option value="0">Never</option></select></label>
-      <label>GitHub token, optional <small>without a token: 60 requests/hour, enough for a few repositories. A fine-grained token with no permissions raises it to 5,000/hour. Give it Actions: read and write on Repo-monitor to refresh the statistics from the Stats page. Give it read-only “Administration” access to also check who must approve fork PRs before they run your CI. Kept only on this device.</small><input type="password" id="token" autocomplete="off" spellcheck="false"></label>
+      <label>GitHub token, optional <small>without a token: 60 requests/hour, enough for a few repositories. A fine-grained token with no permissions raises it to 5,000/hour. Give it read-only “Administration” access to also check who must approve fork PRs before they run your CI. Kept only on this device.</small><input type="password" id="token" autocomplete="off" spellcheck="false"></label>
       <div class="checks">
         <label><input type="checkbox" id="forks"> Include forks</label>
         <label><input type="checkbox" id="archived"> Include archived repositories</label>
@@ -110,10 +110,10 @@
 </div>
 </div>
 
-<script src="core.js?v=22"></script>
-<script src="monitor.js?v=22"></script>
-<script src="snapshot.js?v=22"></script>
-<script src="stats.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="core.js?v=21"></script>
+<script src="monitor.js?v=21"></script>
+<script src="snapshot.js?v=21"></script>
+<script src="stats.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@ An installable web app (PWA, iPhone included) that watches the **public** GitHub
 - **PRs and issues**: everything open, across all repositories.
 - **CI**: the latest GitHub Actions runs, grouped by branch, with their trigger, status and duration.
 - **Health**: a checklist per repository (description, README, licence, CI, protected default branch, dependency updates, green CI, waiting PRs, forgotten issues), with a link to fix each point.
-- **Stats**: 30 days of history per repository or for all of them: lines of code and test lines, files, commits per day, open issues and PRs, PRs merged, issues opened and closed, stars, then lines by file type and the largest files. A Claude scheduled task gathers them every day into `stats.json` (see below); the **Refresh stats** button gathers them again on demand through the `Stats` GitHub Actions workflow, given a token with Actions: read and write on this repository.
+- **Stats**: 30 days of history per repository or for all of them: lines of code and test lines, files, commits per day, open issues and PRs, PRs merged, issues opened and closed, stars, then lines by file type and the largest files. A Claude scheduled task gathers them every day into `stats.json` (see below).
 - **Agents and skills**: the Claude Code agents (`.claude/agents/*.md`, plugin `agents/`) and skills (`SKILL.md`) found in the repositories, with their content.
 
 ## Install on iPhone

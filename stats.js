@@ -112,19 +112,12 @@
 
   /**
    * HTML of the Stats view.
-   *   data: stats.json; opts: { repo: '' for all, width, ago(ts), polling, pollMsg, pollState: ok | err }
+   *   data: stats.json; opts: { repo: '' for all, width, ago(ts) }
    */
-  /** The "Refresh stats" button and what the last refresh found. */
-  function pollBar(o, meta) {
-    return '<div class="st-bar">' + (meta || '<p class="st-meta"></p>') +
-      '<div class="st-poll"><button type="button" data-statsrefresh' + (o.polling ? ' disabled aria-busy="true"' : '') + '>' + (o.polling ? 'Refreshing…' : 'Refresh stats') + '</button>' +
-      '<span role="status" class="' + esc(o.pollState || '') + '">' + esc(o.pollMsg || '') + '</span></div></div>';
-  }
-
   function render(data, opts) {
     const o = opts || {};
     if (!data || !data.repos || !Object.keys(data.repos).length) {
-      return pollBar(o) + '<div class="empty">No statistics yet. They are gathered once a day by the Claude scheduled task and saved in <code>stats.json</code> next to the app.</div>';
+      return '<div class="empty">No statistics yet. They are gathered once a day by the Claude scheduled task and saved in <code>stats.json</code> next to the app.</div>';
     }
     const names = Object.keys(data.repos);
     const repo = o.repo && data.repos[o.repo] ? o.repo : '';
@@ -137,7 +130,7 @@
 
     const lines = col(days, 'lines'), tests = col(days, 'testLines'), files = col(days, 'files'), commits = col(days, 'commits');
     const L = last(lines), T = last(tests);
-    const head = '<p class="st-meta' + (stale ? ' stale' : '') + '">' + (stale ? '<b>Not updated since ' + esc(o.ago ? o.ago(data.generatedAt) : data.generatedAt) + '.</b> ' : 'Gathered ' + esc(o.ago ? o.ago(data.generatedAt) : data.generatedAt) + '. ') +
+    const head = '<p class="st-meta' + (stale ? ' stale' : '') + '">' + (stale ? '<b>Not updated since ' + esc(o.ago ? o.ago(data.generatedAt) : data.generatedAt) + '.</b> ' : 'Gathered ' + esc(o.ago ? o.ago(data.generatedAt) : data.generatedAt) + ' by the daily scheduled task. ') +
       'Days end at midnight, ' + esc(data.timeZone || 'UTC') + ' time. Lock files, minified and binary files are left out of the lines.' +
       (errors.length ? ' <span class="st-err">Not read this time, older figures kept: ' + errors.map((n) => esc(n.split('/')[1]) + ' (' + esc(data.repos[n].error) + ')').join(', ') + '.</span>' : '') + '</p>';
 
@@ -165,7 +158,7 @@
       (sum(col(days, 'stars')) ? card('Stars', '', C('line', 'Stars', [{ name: 'Stars', cls: 's1', values: col(days, 'stars') }])) : '') +
       '</div>';
 
-    return pollBar(o, head) + kpis + charts + (repo ? details(data.repos[repo]) : table(data, names));
+    return head + kpis + charts + (repo ? details(data.repos[repo]) : table(data, names));
   }
 
   /** Lines by file type and the largest files of one repository. */
