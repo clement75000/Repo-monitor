@@ -33,7 +33,8 @@
   // Statistics gathered daily by the scheduled task (collect-stats.mjs), kept for offline use.
   let statsData = window.STATS || null;
   try { const s = JSON.parse(store.get('rm.stats') || 'null'); if (s && s.repos && (!statsData || s.generatedAt > statsData.generatedAt)) statsData = s; } catch {}
-  const ui = { tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid', open: new Set(), shown: { subject: 30, feed: 150 } };
+  let shownAlerts = [];
+  const ui = { snzOpen: '', showSlept: false, allAlerts: false, tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid', open: new Set(), shown: { subject: 30, feed: 150 } };
   const AF0 = { period: 'all', who: 'all', status: 'all', fresh: false };
   ui.af = { ...AF0 };
   try { Object.assign(ui.af, JSON.parse(store.get('rm.actfilters') || '{}')); } catch {}
@@ -43,6 +44,46 @@
   function markSeen() { if (state.scannedAt && state.scannedAt > (store.get('rm.seen') || '')) store.set('rm.seen', state.scannedAt); }
   const extraBranches = () => settings.branches.split(',').map((b) => b.trim()).filter(Boolean);
   const todo = (rs) => Monitor.alerts(rs, Date.now(), { seenAt, branches: extraBranches() });
+
+  // ---------- Snoozed "To do now" items ----------
+  // rm.snooze: { key: { until: ms } | { sig: string } | { resolved: true } }
+  //   until    = hidden until that time ("For a day")
+  //   sig      = hidden while the item stays exactly the same ("Until it changes": new run, new commit or comment on the PR…)
+  //   resolved = hidden until the problem goes away; if it comes back later, it shows again
+  let snoozes = {};
+  try { snoozes = JSON.parse(store.get('rm.snooze') || '{}') || {}; } catch {}
+  const saveSnoozes = () => store.set('rm.snooze', Object.keys(snoozes).length ? JSON.stringify(snoozes) : null);
+  // Stable name of an item: the same PR, the same red branch… (digits that change, like "for 3 days", are ignored).
+  const alertKey = (a) => a.repo + '|' + (a.kind ? a.kind + '#' + (a.number || '') : a.text.replace(/\d+/g, '#'));
+  function alertSig(a) {
+    const i = a.number ? (repos().find((r) => r.full_name === a.repo)?.issues || []).find((x) => x.number === a.number) : null;
+    return String(a.url || '') + '|' + (i ? i.updated_at : a.at || '');
+  }
+  function isSnoozed(a) {
+    const s = snoozes[alertKey(a)];
+    if (!s) return false;
+    if (s.until) return Date.now() < s.until;
+    if (s.sig) return s.sig === alertSig(a);
+    return !!s.resolved;
+  }
+  const active = (list) => list.filter((a) => !isSnoozed(a));
+  function snooze(a, how) {
+    snoozes[alertKey(a)] = how === 'day' ? { until: Date.now() + DAY } : how === 'change' ? { sig: alertSig(a) } : { resolved: true };
+    saveSnoozes();
+  }
+  function snoozeLabel(a) {
+    const s = snoozes[alertKey(a)] || {};
+    return s.until ? 'until ' + new Date(s.until).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : s.sig ? 'until it changes' : 'until it’s resolved';
+  }
+  // After a full live read: forget snoozes whose item is gone, has changed or whose time is over, so a problem that comes back shows again.
+  function pruneSnoozes() {
+    const now = new Map(todo(repos()).map((a) => [alertKey(a), a]));
+    for (const [k, s] of Object.entries(snoozes)) {
+      const a = now.get(k);
+      if (!a || (s.until && Date.now() >= s.until) || (s.sig && s.sig !== alertSig(a))) delete snoozes[k];
+    }
+    saveSnoozes();
+  }
   const CI_MARK = { ok: '✓', fail: '✗', running: '…', warn: '!', none: '–' };
   const CI_WORD = { ok: 'OK', fail: 'failing', running: 'running', warn: 'cancelled', none: 'no recent run' };
 
@@ -193,6 +234,19 @@
     return table + '<div class="raccs">' + acc + '</div>';
   }
 
+  // Order of the repository list: what needs you first, then the most recently pushed.
+  // 0 red CI on a followed branch · 1 PR waiting for days · 2 PR to review · 3 release may be due or other info
+  // 4 CI running · 5 health checks to fix · 6 all calm · 9 not read yet. Items hidden for later don't count.
+  const ATTN = { bad: 0, warn: 1, act: 2 };
+  function attention(r) {
+    if (r.ok === false && r.stars == null) return 9;
+    const levels = active(todo([r])).filter((a) => a.kind !== 'issue' && !/^(No push for|Partly read)/.test(a.text)).map((a) => a.level);
+    const best = Math.min(...levels.map((l) => ATTN[l] ?? 3), 99);
+    if (best < 99) return best;
+    if (worstCi(r) === 'running') return 4;
+    if (healthScore(r).bad.length) return 5;
+    return 6;
+  }
   function renderApercu() {
     const rs = repos().filter((r) => inRepo(r.full_name));
     const issues = rs.flatMap((r) => r.issues || []);
@@ -215,14 +269,29 @@
     $('kpis').innerHTML = k.map(([l, n, c, h, sub]) => '<a class="kpi ' + c + '" href="' + h + '"' + (h === '#travaux' ? ' data-seg-go="' + (l === 'PRs to review' ? 'pr' : 'issue') + '"' : '') + '><b>' + n + '</b><span>' + esc(l) + '</span><small>' + esc(sub) + '</small></a>').join('');
     $('since').innerHTML = sinceLastVisit(rs);
 
-    $('alerts').innerHTML = todoAll.length ? todoAll.slice(0, 12).map((a) => '<li class="' + a.level + '"><span class="lamp ' + a.level + '" aria-hidden="true"></span><div class="tx"><b>' + esc(a.text) + '</b>' +
-      '<small>' + esc(a.repo.split('/')[1]) + (a.detail ? ' · ' + esc(a.detail.replace(/^\[In-app report\]\s*/, '')) : '') + (a.at ? ' · ' + esc(ago(a.at)) : '') + '</small></div>' +
-      '<a class="lnk act" href="' + safeUrl(a.url) + '" target="_blank" rel="noopener">' + esc(a.action || 'Open') + '</a></li>').join('') + moreIssues(todoAll.filter((a) => a.kind === 'issue').length)
-      : '<li class="none"><span class="lamp ok" aria-hidden="true"></span><div class="tx"><b>Nothing to do.</b><small>CI green, no PR waiting. Data from ' + esc(ago(state.scannedAt)) + '.</small></div></li>' + moreIssues(0);
+    shownAlerts = todoAll;
+    const now0 = todoAll.filter((a) => !isSnoozed(a)), later = todoAll.filter(isSnoozed);
+    const alertRow = (a, sleeping) => {
+      const i = shownAlerts.indexOf(a), key = alertKey(a);
+      const menu = ui.snzOpen === key ? '<div class="snzmenu" role="group" aria-label="Snooze"><span>Hide</span>' +
+        '<button type="button" data-ai="' + i + '" data-how="day" title="It comes back tomorrow at this time">for a day</button>' +
+        '<button type="button" data-ai="' + i + '" data-how="change" title="It comes back as soon as something new happens on it: a new CI run, a new commit or comment on the PR">until it changes</button>' +
+        '<button type="button" data-ai="' + i + '" data-how="resolved" title="It comes back only if the problem goes away and then happens again">until it’s resolved</button>' +
+        '<button type="button" class="linkbtn" data-snz="' + i + '">Cancel</button></div>' : '';
+      return '<li class="' + (sleeping ? 'slept' : a.level) + '" data-key="' + esc(key) + '"><span class="lamp ' + (sleeping ? 'info' : a.level) + '" aria-hidden="true"></span><div class="tx"><b>' + esc(a.text) + '</b>' +
+        '<small>' + esc(a.repo.split('/')[1]) + (a.detail ? ' · ' + esc(a.detail.replace(/^\[In-app report\]\s*/, '')) : '') + (a.at ? ' · ' + esc(ago(a.at)) : '') + (sleeping ? ' · hidden ' + esc(snoozeLabel(a)) : '') + '</small></div>' +
+        '<a class="lnk act" href="' + safeUrl(a.url) + '" target="_blank" rel="noopener">' + esc(a.action || 'Open') + '</a>' +
+        (sleeping ? '<button type="button" class="lnk" data-wake="' + i + '">Show again</button>'
+          : '<button type="button" class="lnk snzbtn" data-snz="' + i + '" aria-expanded="' + (ui.snzOpen === key) + '" title="Hide it for a while (s)">Later</button>') + menu + '</li>';
+    };
+    const extra = now0.length > 12 ? '<li class="more-issues"><button type="button" class="linkbtn" data-allalerts>' + (ui.allAlerts ? 'Show fewer' : '+ ' + (now0.length - 12) + ' more to do') + '</button></li>' : '';
+    const sleepers = later.length ? '<li class="more-issues"><button type="button" class="linkbtn" data-showslept aria-expanded="' + !!ui.showSlept + '">' + (ui.showSlept ? 'Hide' : 'Show') + ' ' + later.length + ' hidden for later</button></li>' + (ui.showSlept ? later.map((a) => alertRow(a, true)).join('') : '') : '';
+    $('alerts').innerHTML = (now0.length ? now0.slice(0, ui.allAlerts ? now0.length : 12).map((a) => alertRow(a, false)).join('') + extra + moreIssues(now0.filter((a) => a.kind === 'issue').length)
+      : '<li class="none"><span class="lamp ok" aria-hidden="true"></span><div class="tx"><b>Nothing to do.</b><small>' + (later.length ? 'Everything left is hidden for later. ' : 'CI green, no PR waiting. ') + 'Data from ' + esc(ago(state.scannedAt)) + '.</small></div></li>' + moreIssues(0)) + sleepers;
 
     const ev = activity();
     const now = Date.now();
-    const sorted = rs.slice().sort((a, b) => String(b.pushed_at).localeCompare(String(a.pushed_at)));
+    const sorted = rs.slice().sort((a, b) => attention(a) - attention(b) || String(b.pushed_at).localeCompare(String(a.pushed_at)));
     const t0 = new Date(now); t0.setHours(0, 0, 0, 0);
     const dayLabel = (i) => new Date(t0.getTime() - (13 - i) * DAY).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     document.querySelectorAll('[data-layout]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layout === ui.layout)));
@@ -238,7 +307,7 @@
       const its = (r.items || []).filter((i) => i.kind === 'agent' || i.kind === 'skill');
       const nAg = its.filter((i) => i.kind === 'agent').length, nSk = its.length - nAg;
       const prs = (r.issues || []).filter((i) => i.pr && !i.draft).length, iss = (r.issues || []).filter((i) => !i.pr).length;
-      const next = todo([r]).find((a) => a.level !== 'info');
+      const next = active(todo([r])).find((a) => a.level !== 'info');
       const w = worstCi(r);
       return '<article class="repo"><div class="hd"><h3><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h3>' +
         (w === 'none' || w === 'unknown' ? '<span class="pill none">' + (w === 'none' ? 'No CI' : 'CI not read') + '</span>' : '') + '</div>' +
@@ -585,7 +654,7 @@
   function renderCounts() {
     const all = repos();
     const set = (k, n, cls) => { const el = document.querySelector('[data-count="' + k + '"]'); if (!el) return; el.hidden = !n; el.textContent = n; el.className = 'count ' + (cls || ''); };
-    const t = todo(all).filter((a) => a.level !== 'info');
+    const t = active(todo(all)).filter((a) => a.level !== 'info');
     set('apercu', t.length, t.some((a) => a.level === 'bad') ? 'bad' : t.some((a) => a.level === 'warn') ? 'warn' : 'act');
     set('travaux', all.flatMap((r) => r.issues || []).filter((i) => i.pr && !i.draft).length, 'act');
     set('ci', all.filter((r) => worstCi(r) === 'fail').length, 'bad');
@@ -596,27 +665,136 @@
     $('pageTitle').textContent = TITLES[ui.tab];
     document.title = TITLES[ui.tab] + ' · My repositories';
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== ui.tab; });
-    document.querySelectorAll('[data-tab]').forEach((a) => { if (a.dataset.tab === ui.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    document.querySelectorAll('[data-tab]').forEach((a) => {
+      if (a.dataset.tab === ui.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      a.setAttribute('href', hashFor(a.dataset.tab, ui.repo)); // switching section keeps the chosen repository
+    });
     VIEWS[ui.tab]();
     renderSide();
-    const need = repos().filter((r) => worstCi(r) === 'fail').length + repos().flatMap((r) => r.issues || []).filter((i) => i.pr && !i.draft).length;
+    kbdRestore();
+    // Icon badge: what still needs you (red CI, PRs to review), minus what you hid for later.
+    const need = active(todo(repos())).filter((a) => a.level !== 'info').length;
     if (navigator.setAppBadge) (need ? navigator.setAppBadge(need) : navigator.clearAppBadge()).catch(() => {});
   }
 
   // ---------- Navigation and interactions ----------
+  // Address of a view: "#ci", or "#ci?repo=Remote-Cockpit" when one repository is chosen,
+  // so a reload, a bookmark or the Back button brings the same view and the same repository back.
+  function hashFor(tab, repo) {
+    if (!repo || tab === 'settings') return '#' + tab;
+    const short = repo.split('/')[1] || repo;
+    const name = repos().filter((r) => r.name.toLowerCase() === short.toLowerCase()).length > 1 ? repo : short;
+    return '#' + tab + '?repo=' + encodeURIComponent(name);
+  }
+  function parseHash() {
+    const [tab, query = ''] = location.hash.slice(1).split('?');
+    const want = (new URLSearchParams(query).get('repo') || '').toLowerCase();
+    const r = want && (repos().find((x) => x.full_name.toLowerCase() === want) || repos().find((x) => x.name.toLowerCase() === want));
+    return { tab, repo: r ? r.full_name : '' };
+  }
   function route() {
-    const h = location.hash.slice(1);
+    const h = parseHash();
     const prev = ui.tab;
-    ui.tab = VIEWS[h] ? h : 'apercu';
+    ui.tab = VIEWS[h.tab] ? h.tab : 'apercu';
+    // Settings has no repository filter: keep the current choice for when you come back.
+    if (ui.tab !== 'settings' && h.repo !== ui.repo) { ui.repo = h.repo; resetShown(); }
+    if (ui.tab !== prev) kbdKey = '';
     // Fill the form only on arrival, so a background refresh never overwrites what is being typed.
     if (ui.tab === 'settings' && prev !== 'settings') { fillSettings(); $('saved').textContent = ''; }
     render();
   }
   window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
-  $('repoSel').addEventListener('change', (e) => { ui.repo = e.target.value; resetShown(); render(); });
+  $('repoSel').addEventListener('change', (e) => { location.hash = hashFor(ui.tab, e.target.value); });
+  // In-page links such as "#travaux" keep the chosen repository too.
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || !ui.repo) return;
+    const h = a.getAttribute('href').slice(1);
+    if (!h || h.includes('?') || !VIEWS[h]) return;
+    e.preventDefault();
+    location.hash = hashFor(h, ui.repo);
+  });
   $('q').addEventListener('input', (e) => { ui.q = e.target.value.trim().toLowerCase(); VIEWS[ui.tab](); });
   $('seg').addEventListener('click', (e) => { const b = e.target.closest('[data-seg]'); if (!b) return; ui.seg[ui.tab] = b.dataset.seg; resetShown(); render(); });
-  document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !$('q').hidden) { e.preventDefault(); $('q').focus(); } });
+  // ---------- Keyboard ----------
+  const TAB_KEYS = ['apercu', 'activite', 'travaux', 'ci', 'skills', 'stats', 'sante']; // same order as the menu
+  // What j / k move through in each view (only what is visible: the grid table on wide screens, the accordions on phones).
+  const ITEMS = {
+    apercu: '#alerts > li:not(.more-issues):not(.none), #repos tbody tr, #repos .racc, #repos .repo',
+    activite: '#feed .thread, #feed .feed > li:not(.seen)',
+    travaux: '#work .feed > li',
+    ci: '#cilist tbody tr:not(.grp)',
+    skills: '#cat .card',
+    sante: '#health .checks-list > li',
+  };
+  let kbdKey = ''; // which item is selected, kept across re-renders when it can be found again
+  const itemId = (el) => el.dataset.key || el.querySelector('a[href]')?.getAttribute('href') || el.id || el.textContent.slice(0, 60);
+  function kbdItems() {
+    const sel = ITEMS[ui.tab];
+    return sel ? [...document.querySelectorAll(sel)].filter((el) => el.offsetParent !== null) : [];
+  }
+  function kbdCurrent(items) { return items.find((el) => el.classList.contains('kbd-sel')) || items.find((el) => itemId(el) === kbdKey); }
+  function kbdSelect(el) {
+    document.querySelectorAll('.kbd-sel').forEach((x) => x.classList.remove('kbd-sel'));
+    if (!el) { kbdKey = ''; return; }
+    el.classList.add('kbd-sel');
+    kbdKey = itemId(el);
+    el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  function kbdOpen(el) {
+    if (!el) return;
+    if (el.tagName === 'DETAILS') { el.open = !el.open; return; }
+    // The main action first: "Review" / "See the error" in To do now, then the item's own link.
+    const target = el.querySelector('a.lnk.act, a.t, h3 a, th a, td a, a[href]:not([href="#"]), button[data-more]');
+    if (target) target.click();
+  }
+  // After a re-render (a refresh, a filter), put the selection back on the same item if it is still there.
+  function kbdRestore() {
+    if (!kbdKey) return;
+    const el = kbdItems().find((x) => itemId(x) === kbdKey);
+    if (el) el.classList.add('kbd-sel');
+  }
+  function showKeys() { const d = $('keys'); if (!d.open) d.showModal(); }
+  $('keysClose').addEventListener('click', () => $('keys').close());
+  $('keysBtn').addEventListener('click', showKeys);
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const el = document.activeElement;
+    const typing = el && (/INPUT|SELECT|TEXTAREA/.test(el.tagName) || el.isContentEditable);
+    if (e.key === 'Escape') {
+      if (el === $('q')) { $('q').blur(); return; }
+      $('toasts').innerHTML = '';
+      if (ui.snzOpen) { ui.snzOpen = ''; renderApercu(); }
+      kbdSelect(null);
+      return;
+    }
+    if (typing || $('keys').open) return;
+    const k = e.key;
+    let done = true;
+    if (k === '/' && !$('q').hidden) $('q').focus();
+    else if (k === '?') showKeys();
+    else if (/^[1-7]$/.test(k)) location.hash = hashFor(TAB_KEYS[Number(k) - 1], ui.repo);
+    else if (k === 'r') { if (live && !busy) update(); }
+    else if (k === 'j' || k === 'k' || k === 'ArrowDown' && kbdKey || k === 'ArrowUp' && kbdKey) {
+      const items = kbdItems();
+      if (!items.length) return;
+      const i = items.indexOf(kbdCurrent(items));
+      const down = k === 'j' || k === 'ArrowDown';
+      kbdSelect(items[i < 0 ? (down ? 0 : items.length - 1) : Math.max(0, Math.min(items.length - 1, i + (down ? 1 : -1)))]);
+    } else if ((k === 'Enter' || k === 'o') && kbdKey && !/^(A|BUTTON|SUMMARY)$/.test(el?.tagName)) kbdOpen(kbdCurrent(kbdItems()));
+    else if (k === 's' && ui.tab === 'apercu') {
+      const cur = kbdCurrent(kbdItems());
+      const btn = cur && cur.querySelector('[data-snz]');
+      if (btn) btn.click(); else done = false;
+    } else if (k === 'f') {
+      // Focus on the selected item's repository, or back to all of them.
+      const cur = kbdCurrent(kbdItems());
+      const links = cur ? [...cur.querySelectorAll('a[href]'), ...(cur.closest('.drawer, .hcard')?.querySelectorAll('header a[href]') || [])].map((a) => a.href) : [];
+      const r = cur && repos().find((x) => (cur.dataset.key || '').startsWith(x.full_name + '|') || links.some((h) => h === x.url || h.startsWith(x.url + '/')));
+      location.hash = hashFor(ui.tab, ui.repo ? '' : r ? r.full_name : '');
+    } else done = false;
+    if (done) e.preventDefault();
+  });
   $('feed').addEventListener('change', (e) => {
     const f = e.target.closest('[data-af]');
     if (!f) return;
@@ -626,6 +804,14 @@
   $('repos').addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.key; if (!k) return; if (e.target.open) ui.open.add(k); else ui.open.delete(k); }, true);
   $('feed').addEventListener('toggle', (e) => { if (e.target.classList.contains('legend')) store.set('rm.legend', e.target.open ? 'open' : null); }, true);
   document.querySelector('main').addEventListener('click', (e) => {
+    const how = e.target.closest('[data-how]');
+    if (how) { const a = shownAlerts[Number(how.dataset.ai)]; if (a) { snooze(a, how.dataset.how); ui.snzOpen = ''; render(); } return; }
+    const sz = e.target.closest('[data-snz]');
+    if (sz) { const a = shownAlerts[Number(sz.dataset.snz)]; const k = a ? alertKey(a) : ''; ui.snzOpen = ui.snzOpen === k ? '' : k; renderApercu(); if (ui.snzOpen) $('alerts').querySelector('[data-how]')?.focus(); return; }
+    const wk = e.target.closest('[data-wake]');
+    if (wk) { const a = shownAlerts[Number(wk.dataset.wake)]; if (a) { delete snoozes[alertKey(a)]; saveSnoozes(); render(); } return; }
+    if (e.target.closest('[data-showslept]')) { ui.showSlept = !ui.showSlept; renderApercu(); return; }
+    if (e.target.closest('[data-allalerts]')) { ui.allAlerts = !ui.allAlerts; renderApercu(); return; }
     if (e.target.closest('[data-afreset]')) { ui.af = { ...AF0 }; store.set('rm.actfilters', null); resetShown(); renderActivite(); return; }
     const ex = e.target.closest('[data-expand]');
     if (ex) { const k = ex.dataset.expand; if (ui.open.has(k)) ui.open.delete(k); else ui.open.add(k); renderActivite(); return; }
@@ -636,7 +822,7 @@
     const k = e.target.closest('[data-seg-go]');
     if (k) ui.seg.travaux = k.dataset.segGo;
     const f = e.target.closest('[data-focus]');
-    if (f) { ui.repo = f.dataset.focus; if (location.hash === '#' + f.dataset.go) { render(); window.scrollTo(0, 0); } else location.hash = f.dataset.go; return; }
+    if (f) { const h = hashFor(f.dataset.go, f.dataset.focus); if (location.hash === h) { render(); window.scrollTo(0, 0); } else location.hash = h; return; }
     const b = e.target.closest('[data-more]');
     if (!b) return;
     const c = $('c' + b.dataset.more), open = b.getAttribute('aria-expanded') === 'true';
@@ -676,6 +862,54 @@
   $('clear').addEventListener('click', () => {
     for (const k of ['rm.state', 'rm.etags', 'rm.token', 'rm.settings', 'rm.stats']) store.set(k, null);
     location.reload();
+  });
+
+  // ---------- What changed with the last update (short messages in a corner) ----------
+  // Compares two readings: CI turning red or green again on a followed branch, new PRs and issues, PRs that went away.
+  function changesBetween(before, after) {
+    const out = [];
+    const old = new Map((before.repos || []).map((r) => [r.full_name, r]));
+    const branchStates = (r) => new Map((Monitor.ciByBranch(r, r.runs, extraBranches()) || []).filter((g) => !g.pr).map((g) => [g.branch, g]));
+    for (const r of after.repos || []) {
+      const o = old.get(r.full_name);
+      if (!o || o.stars == null || r.ok === false) continue; // new or unread repository: nothing to compare with
+      const was = branchStates(o);
+      for (const [b, g] of branchStates(r)) {
+        const p = was.get(b);
+        if (!p) continue;
+        if (g.state === 'fail' && p.state !== 'fail') out.push({ level: 'bad', text: 'CI failing on ' + b, repo: r.name, url: (g.failing[0] || g.runs[0] || {}).url });
+        else if (g.state === 'ok' && p.state === 'fail') out.push({ level: 'ok', text: 'CI green again on ' + b, repo: r.name, url: (g.runs[0] || {}).url });
+      }
+      if (!o.issues || !r.issues) continue;
+      const had = new Set(o.issues.map((i) => i.number)), has = new Set(r.issues.map((i) => i.number));
+      for (const i of r.issues) if (!had.has(i.number)) out.push({ level: i.pr ? 'act' : 'info', text: (i.pr ? (i.draft ? 'New draft PR #' : 'New PR #') : 'New issue #') + i.number, detail: i.title, repo: r.name, url: i.url });
+      for (const i of o.issues) if (!has.has(i.number)) out.push({ level: 'ok', text: (i.pr ? 'PR #' + i.number + ' merged or closed' : 'Issue #' + i.number + ' closed'), detail: i.title, repo: r.name, url: i.url });
+    }
+    const rank = { bad: 0, act: 1, ok: 2, info: 3 };
+    return out.sort((a, b) => rank[a.level] - rank[b.level]);
+  }
+  const TOAST_MS = 10000;
+  function showChanges(list) {
+    const box = $('toasts');
+    if (!list.length) return;
+    const MAX = 4;
+    const html = list.slice(0, MAX).map((c) => '<div class="toast ' + c.level + '"><span class="lamp ' + c.level + '" aria-hidden="true"></span>' +
+      '<a href="' + safeUrl(c.url) + '" target="_blank" rel="noopener"><b>' + esc(c.text) + '</b><small>' + esc(c.repo) + (c.detail ? ' · ' + esc(c.detail.replace(/^\[In-app report\]\s*/, '')) : '') + '</small></a>' +
+      '<button type="button" class="x" aria-label="Close">×</button></div>').join('') +
+      (list.length > MAX ? '<div class="toast info"><span class="lamp info" aria-hidden="true"></span><a href="#activite"><b>+ ' + plural(list.length - MAX, 'other change') + '</b><small>See Activity</small></a><button type="button" class="x" aria-label="Close">×</button></div>' : '');
+    box.insertAdjacentHTML('afterbegin', html);
+    // Keep at most 6 on screen; each leaves by itself unless the pointer is on the stack.
+    [...box.children].slice(6).forEach((t) => t.remove());
+    [...box.children].forEach((t) => { if (!t.dataset.t) t.dataset.t = String(Date.now() + TOAST_MS); });
+  }
+  setInterval(() => {
+    const box = $('toasts');
+    if (box.matches(':hover') || box.contains(document.activeElement)) return;
+    for (const t of [...box.children]) if (Number(t.dataset.t) < Date.now()) t.remove();
+  }, 1000);
+  $('toasts').addEventListener('click', (e) => {
+    const t = e.target.closest('.toast');
+    if (t && (e.target.closest('.x') || e.target.closest('a'))) t.remove();
   });
 
   // ---------- GitHub API ----------
@@ -768,9 +1002,13 @@
         setStatus('Repositories read: ' + done + ' / ' + metas.length);
         return d;
       });
+      // Compare with what was on screen (this session's last update, or the last reading saved on this device), not with the bundled snapshot.
+      const before = (source === 'live' || source === 'local') && state.owner && state.owner.toLowerCase() === owner.toLowerCase() ? state : null;
       state = { owner, ownerType: type, scannedAt: new Date().toISOString(), repos: details, events, rate: { ...api.rate } };
+      if (before) showChanges(changesBetween(before, state));
       source = 'live';
       persist();
+      pruneSnoozes();
       $('prog').style.width = '100%';
       setStatus(api.calls() + ' GitHub request' + (api.calls() > 1 ? 's' : '') + ' for this update.');
       render();
