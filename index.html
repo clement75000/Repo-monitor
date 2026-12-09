@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=21">
+<link rel="stylesheet" href="app.css?v=22">
 </head>
 <body>
 <div class="shell">
@@ -41,6 +41,7 @@
   </nav>
   <div class="railfoot">
     <p class="meta" id="meta">Loading…</p>
+    <p class="keyhint"><button type="button" id="keysBtn">Keyboard shortcuts</button> <kbd>?</kbd></p>
     <div class="topbtns">
       <a href="#settings" data-tab="settings" class="phone-only iconbtn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></a>
       <button type="button" class="go" id="go" disabled hidden>Update now</button>
@@ -74,7 +75,7 @@
     <div id="since"></div>
     <h2 class="sec">To do now</h2>
     <ul class="alerts" id="alerts"></ul>
-    <div class="sechead"><h2 class="sec">Repositories</h2><div class="seg small" role="group" aria-label="Repository layout"><button type="button" data-layout="grid" aria-pressed="true">Grid</button><button type="button" data-layout="cards" aria-pressed="false">Cards</button></div></div>
+    <div class="sechead"><h2 class="sec">Repositories <small class="secnote">most urgent first</small></h2><div class="seg small" role="group" aria-label="Repository layout"><button type="button" data-layout="grid" aria-pressed="true">Grid</button><button type="button" data-layout="cards" aria-pressed="false">Cards</button></div></div>
     <div class="repos" id="repos"></div>
   </section>
   <section data-view="activite" aria-label="Activity" hidden><div id="feed"></div></section>
@@ -110,10 +111,27 @@
 </div>
 </div>
 
-<script src="core.js?v=21"></script>
-<script src="monitor.js?v=21"></script>
-<script src="snapshot.js?v=21"></script>
-<script src="stats.js?v=21"></script>
-<script src="app.js?v=21"></script>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<dialog class="keys" id="keys" aria-labelledby="keysTitle">
+  <h2 id="keysTitle">Keyboard shortcuts</h2>
+  <dl>
+    <dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Overview, Activity, PRs and issues, CI, Agents and skills, Stats, Health</dd>
+    <dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>Next / previous item in the list</dd>
+    <dt><kbd>Enter</kbd> or <kbd>o</kbd></dt><dd>Open the selected item</dd>
+    <dt><kbd>s</kbd></dt><dd>Hide the selected “To do now” item for later</dd>
+    <dt><kbd>f</kbd></dt><dd>Show only the selected item’s repository (again: all repositories)</dd>
+    <dt><kbd>r</kbd></dt><dd>Update now</dd>
+    <dt><kbd>/</kbd></dt><dd>Search</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Leave the search, close messages</dd>
+    <dt><kbd>?</kbd></dt><dd>This help</dd>
+  </dl>
+  <p class="keysfoot"><button type="button" class="go" id="keysClose">Close</button></p>
+</dialog>
+
+<script src="core.js?v=22"></script>
+<script src="monitor.js?v=22"></script>
+<script src="snapshot.js?v=22"></script>
+<script src="stats.js?v=22"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
