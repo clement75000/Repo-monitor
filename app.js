@@ -438,7 +438,7 @@
       '<header class="hd"><div class="who"><span class="trepo">' + esc(t.repo.split('/')[1]) + '</span>' + (isNew ? '<span class="newdot" title="New since your last visit">New</span>' : '') + '</div>' +
       '<span class="pill ' + status[0] + '"' + (status[2] ? ' title="' + esc(status[2]) + '"' : '') + '>' + esc(status[1]) + '</span></header>' +
       '<h3>' + esc(title) + '</h3>' + trackHtml +
-      '<ol class="steps">' + steps + '</ol>' + more +
+      '<div class="stepsbox"><ol class="steps">' + steps + '</ol>' + more + '</div>' +
       '<footer>' + links + '<span class="last" title="' + esc(fullDate(t.at)) + '">Last activity ' + esc(ago(t.at)) + '</span></footer></article>';
   }
 
