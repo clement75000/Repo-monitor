@@ -248,7 +248,7 @@ button.cib{border:0;min-height:0;cursor:pointer}
 .rel.due{color:var(--acc)!important}.rel.due a{color:var(--acc)}
 
 /* ---------- Activity by subject ---------- */
-.threads{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px;align-items:start}
+.threads{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px;align-items:stretch}
 /* Subject card: status edge on the left, a 4-step progress track, a compact event list, links in the footer */
 .thread{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:14px 16px 12px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px;overflow:hidden}
 .thread::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--line)}
@@ -280,11 +280,21 @@ button.cib{border:0;min-height:0;cursor:pointer}
 .steps .sub{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .steps time{color:var(--mute);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums;padding-top:1px}
 .steps time.same{visibility:hidden}
+.stepsbox{display:flex;flex-direction:column;gap:6px;min-width:0}
 .moreev{align-self:flex-start;font-size:13px}
 .thread footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding-top:10px;border-top:1px solid var(--line2);font-size:12px}
 .thread .ref{font:700 12px/1 var(--disp);padding:6px 8px;border-radius:6px;background:var(--line2);color:var(--ink);text-decoration:none}
 .thread .ref:hover{background:var(--acc-bg);color:var(--acc)}
 .thread .last{margin-left:auto;color:var(--mute)}
+/* Cards side by side line up part by part: header, title, progress, events, footer each share one row
+   across the whole line of cards, so a one-line title or a short event list never shifts the rest. */
+.thread>footer{margin-top:auto}
+.thread h3{min-height:calc(2em * 1.35)}
+@supports (grid-template-rows:subgrid){
+  .thread{display:grid;grid-row:span 5;grid-template-rows:subgrid;row-gap:10px;align-content:start}
+  .thread h3{min-height:0;align-self:start}
+  .thread>footer{margin-top:0;align-self:end}
+}
 .linkbtn{min-height:28px;padding:0 6px;margin-left:-6px;border:0;background:transparent;color:var(--acc);font-size:12px;font-weight:600}
 .linkbtn:hover{text-decoration:underline}
 .times{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--line2);color:var(--mute);font-size:12px;font-weight:600}
