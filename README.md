@@ -7,6 +7,7 @@ An installable web app (PWA, iPhone included) that watches the **public** GitHub
 - **PRs and issues**: everything open, across all repositories.
 - **CI**: the latest GitHub Actions runs, grouped by branch, with their trigger, status and duration.
 - **Health**: a checklist per repository (description, README, licence, CI, protected default branch, dependency updates, green CI, waiting PRs, forgotten issues), with a link to fix each point.
+- **Stats**: 30 days of history per repository or for all of them: lines of code and test lines, files, commits per day, open issues and PRs, PRs merged, issues opened and closed, stars, then lines by file type and the largest files. A Claude scheduled task gathers them every day into `stats.json` (see below).
 - **Agents and skills**: the Claude Code agents (`.claude/agents/*.md`, plugin `agents/`) and skills (`SKILL.md`) found in the repositories, with their content.
 
 ## Install on iPhone
@@ -22,7 +23,7 @@ Without a token, GitHub allows 60 requests/hour. The app only re-reads a reposit
 
 ## Files
 
-`index.html` · `app.css` · `app.js` (interface) · `monitor.js` (data that is followed, health checks, subjects) · `core.js` (agent and skill detection) · `sw.js` (offline) · `snapshot.js` (data shown before the first update, built with `node scan.mjs owner/repo[,owner/repo2] --branches dev > snapshot.js` and the `gh` CLI).
+`stats.js` (Stats view and its charts) · `collect-stats.mjs` (gathers `stats.json`: `node collect-stats.mjs owner/repo[,owner/repo2] --out stats.json`, needs `git` and the `gh` CLI) · `index.html` · `app.css` · `app.js` (interface) · `monitor.js` (data that is followed, health checks, subjects) · `core.js` (agent and skill detection) · `sw.js` (offline) · `snapshot.js` (data shown before the first update, built with `node scan.mjs owner/repo[,owner/repo2] --branches dev > snapshot.js` and the `gh` CLI).
 
 ## Licence
 

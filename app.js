@@ -30,6 +30,9 @@
   const settings = { owner: 'clement75000', branches: '', every: '15', token: '', forks: false, archived: false };
   try { Object.assign(settings, JSON.parse(store.get('rm.settings') || '{}')); } catch {}
   settings.token = store.get('rm.token') || '';
+  // Statistics gathered daily by the scheduled task (collect-stats.mjs), kept for offline use.
+  let statsData = window.STATS || null;
+  try { const s = JSON.parse(store.get('rm.stats') || 'null'); if (s && s.repos && (!statsData || s.generatedAt > statsData.generatedAt)) statsData = s; } catch {}
   const ui = { tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid', open: new Set(), shown: { subject: 30, feed: 150 } };
   const AF0 = { period: 'all', who: 'all', status: 'all', fresh: false };
   ui.af = { ...AF0 };
@@ -74,7 +77,7 @@
     $('filters').hidden = ui.tab === 'settings';
     const segs = SEGS[ui.tab] || [];
     $('seg').innerHTML = segs.map(([k, l]) => '<button type="button" data-seg="' + k + '" aria-pressed="' + (ui.seg[ui.tab] === k) + '">' + esc(l) + '</button>').join('');
-    $('q').hidden = ui.tab === 'ci' || ui.tab === 'apercu' || ui.tab === 'sante';
+    $('q').hidden = ui.tab === 'ci' || ui.tab === 'apercu' || ui.tab === 'sante' || ui.tab === 'stats';
   }
 
   function renderHeader() {
@@ -559,8 +562,26 @@
     $('side').innerHTML = bad.length ? '<p><b>Not read:</b> ' + bad.map((r) => esc(r.full_name) + ' (' + esc(r.error) + ')').join(', ') + '</p>' : '';
   }
 
-  const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills, sante: renderSante, settings: () => {} };
-  const TITLES = { apercu: 'Overview', activite: 'Activity', travaux: 'PRs and issues', ci: 'Continuous integration', skills: 'Agents and skills', sante: 'Repository health', settings: 'Settings' };
+  let statsWidth = 0;
+  function renderStats() {
+    const el = $('stats');
+    statsWidth = el.clientWidth;
+    el.innerHTML = StatsView.render(statsData, { repo: ui.repo, width: statsWidth, ago });
+  }
+  async function loadStats() {
+    try {
+      const res = await fetch('stats.json', { cache: 'no-cache' });
+      if (!res.ok) return;
+      const s = await res.json();
+      if (!s || !s.repos || (statsData && statsData.generatedAt >= s.generatedAt)) return;
+      statsData = s;
+      store.set('rm.stats', JSON.stringify(s));
+      if (ui.tab === 'stats') renderStats();
+    } catch {}
+  }
+
+  const VIEWS = { apercu: renderApercu, activite: renderActivite, travaux: renderTravaux, ci: renderCi, skills: renderSkills, sante: renderSante, stats: renderStats, settings: () => {} };
+  const TITLES = { apercu: 'Overview', activite: 'Activity', travaux: 'PRs and issues', ci: 'Continuous integration', skills: 'Agents and skills', sante: 'Repository health', stats: 'Statistics', settings: 'Settings' };
   function renderCounts() {
     const all = repos();
     const set = (k, n, cls) => { const el = document.querySelector('[data-count="' + k + '"]'); if (!el) return; el.hidden = !n; el.textContent = n; el.className = 'count ' + (cls || ''); };
@@ -615,7 +636,7 @@
     const k = e.target.closest('[data-seg-go]');
     if (k) ui.seg.travaux = k.dataset.segGo;
     const f = e.target.closest('[data-focus]');
-    if (f) { ui.repo = f.dataset.focus; location.hash = f.dataset.go; return; }
+    if (f) { ui.repo = f.dataset.focus; if (location.hash === '#' + f.dataset.go) { render(); window.scrollTo(0, 0); } else location.hash = f.dataset.go; return; }
     const b = e.target.closest('[data-more]');
     if (!b) return;
     const c = $('c' + b.dataset.more), open = b.getAttribute('aria-expanded') === 'true';
@@ -653,7 +674,7 @@
     if (live) update();
   });
   $('clear').addEventListener('click', () => {
-    for (const k of ['rm.state', 'rm.etags', 'rm.token', 'rm.settings']) store.set(k, null);
+    for (const k of ['rm.state', 'rm.etags', 'rm.token', 'rm.settings', 'rm.stats']) store.set(k, null);
     location.reload();
   });
 
@@ -753,6 +774,7 @@
       $('prog').style.width = '100%';
       setStatus(api.calls() + ' GitHub request' + (api.calls() > 1 ? 's' : '') + ' for this update.');
       render();
+      loadStats();
     } catch (err) {
       setStatus(err.message, true);
       if (api.rate.remaining != null) { state.rate = { ...api.rate }; renderHeader(); }
@@ -780,11 +802,11 @@
     let html = await get('index.html');
     // The copy inlines its scripts, which the page's CSP (script-src 'self') would block.
     html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\s*/, '');
-    for (const f of ['core.js', 'monitor.js', 'app.js']) {
+    for (const f of ['core.js', 'monitor.js', 'stats.js', 'app.js']) {
       const code = (await get(f)).replace(/<\/script/gi, '<\\/script');
       html = html.replace(new RegExp('<script src="' + f.replace('.', '\\.') + '(\\?[^"]*)?"><\\/script>'), () => '<script>' + code + '<\/script>');
     }
-    html = html.replace(/<script src="snapshot\.js(\?[^"]*)?"><\/script>/, () => '<script>window.SNAPSHOT = ' + JSON.stringify(state).replace(/</g, '\\u003c') + ';<\/script>');
+    html = html.replace(/<script src="snapshot\.js(\?[^"]*)?"><\/script>/, () => '<script>window.SNAPSHOT = ' + JSON.stringify(state).replace(/</g, '\\u003c') + ';window.STATS = ' + JSON.stringify(statsData).replace(/</g, '\\u003c') + ';<\/script>');
     const css = await get('app.css');
     return html.replace(/<link rel="stylesheet" href="app\.css(\?[^"]*)?">/, () => '<style>' + css + '</style>');
   }
@@ -808,7 +830,13 @@
   if (standaloneMode) document.documentElement.style.setProperty('--st', '1');
   if (!standaloneMode && /iPhone|iPad|iPod/.test(navigator.userAgent) && location.protocol === 'https:') $('install').hidden = false;
 
+  StatsView.attach($('stats'));
+  window.addEventListener('resize', () => {
+    clearTimeout(renderStats.t);
+    renderStats.t = setTimeout(() => { if (ui.tab === 'stats' && $('stats').clientWidth !== statsWidth) renderStats(); }, 150);
+  });
   route();
+  loadStats();
   setTimeout(markSeen, 15000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) markSeen(); });
   (async () => {
