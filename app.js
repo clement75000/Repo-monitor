@@ -601,6 +601,129 @@
     if (!ui.q) return t;
     return t.replace(new RegExp('(' + esc(ui.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>');
   }
+  // ---------- Markdown → readable HTML (agents and skills content) ----------
+  // A small, safe subset: headings, paragraphs, lists (nested, numbered, task boxes), code blocks and spans,
+  // quotes, tables, rules, bold / italic / strikethrough, links. Everything is escaped first; raw HTML is shown
+  // as text. Relative links are resolved against the file on GitHub; only https links are kept.
+  const MD = {
+    fence: /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)/,
+    heading: /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/,
+    hr: /^ {0,3}([-*_])( *\1){2,} *$/,
+    quote: /^ {0,3}> ?/,
+    item: /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)(.*)$/,
+    tsep: /^ {0,3}\|? *:?-{2,}:? *(\| *:?-{2,}:? *)*\|? *$/,
+  };
+  const startsBlock = (l) => MD.fence.test(l) || MD.heading.test(l) || MD.hr.test(l) || MD.quote.test(l) || MD.item.test(l);
+  function mdInline(text, base) {
+    const keep = [];
+    const put = (html) => '\u0000' + (keep.push(html) - 1) + '\u0000';
+    let s = String(text)
+      .replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, t, c) => put('<code>' + esc(c.trim()) + '</code>'))
+      .replace(/!?\[([^\]]*)\]\(\s*<?((?:[^()\s<>]|\([^()\s]*\))+)>?(?:\s+"[^"]*")?\s*\)/g, (_, label, href) => {
+        let url = '';
+        if (/^https:\/\//i.test(href)) url = href;
+        else if (!/^[a-z][a-z0-9+.-]*:|^#|^\/\//i.test(href) && base) { try { url = new URL(href, base).href; } catch {} }
+        const inner = mdInline(label || href, '');
+        return put(url ? '<a href="' + safeUrl(url) + '" target="_blank" rel="noopener">' + inner + '</a>' : inner);
+      })
+      .replace(/<(https:\/\/[^>\s]+)>/g, (_, u) => put('<a href="' + safeUrl(u) + '" target="_blank" rel="noopener">' + esc(u) + '</a>'));
+    s = esc(s)
+      .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^\w])__(?=\S)([\s\S]*?\S)__(?!\w)/g, '$1<strong>$2</strong>')
+      .replace(/(^|[^\w*])\*(?=[^\s*])([^*]*?[^\s*])?\*(?![\w*])/g, (m, a, b) => b === undefined ? m : a + '<em>' + b + '</em>')
+      .replace(/(^|[^\w])_(?=[^\s_])([^_]*?[^\s_])?_(?!\w)/g, (m, a, b) => b === undefined ? m : a + '<em>' + b + '</em>')
+      .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>');
+    return s.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[Number(n)]);
+  }
+  const indentOf = (l) => l.match(/^ */)[0].length;
+  function mdBlocks(lines, base) {
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      let m;
+      if ((m = line.match(MD.fence))) {
+        const close = new RegExp('^ {0,3}' + m[1][0] + '{' + m[1].length + ',}\\s*$');
+        const pad = indentOf(line), code = [];
+        for (i++; i < lines.length && !close.test(lines[i]); i++) code.push(lines[i].slice(Math.min(pad, indentOf(lines[i]))));
+        i++;
+        out.push('<pre class="mdcode"' + (m[2] ? ' data-lang="' + esc(m[2]) + '"' : '') + '><code>' + esc(code.join('\n')) + '</code></pre>');
+      } else if ((m = line.match(MD.heading))) {
+        out.push('<p class="mdh h' + m[1].length + '" role="heading" aria-level="' + Math.min(6, m[1].length + 3) + '">' + mdInline(m[2], base) + '</p>');
+        i++;
+      } else if (MD.hr.test(line)) {
+        out.push('<hr>'); i++;
+      } else if (MD.quote.test(line)) {
+        const q = [];
+        for (; i < lines.length && MD.quote.test(lines[i]); i++) q.push(lines[i].replace(MD.quote, ''));
+        out.push('<blockquote>' + mdBlocks(q, base) + '</blockquote>');
+      } else if (line.includes('|') && i + 1 < lines.length && MD.tsep.test(lines[i + 1])) {
+        const cells = (l) => l.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+        const align = cells(lines[i + 1]).map((c) => (/^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : ''));
+        const td = (tag, c, k) => '<' + tag + (align[k] ? ' style="text-align:' + align[k] + '"' : '') + '>' + mdInline(c, base) + '</' + tag + '>';
+        const head = cells(line);
+        const body = [];
+        for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes('|'); i++) body.push(cells(lines[i]));
+        out.push('<div class="mdtable"><table><thead><tr>' + head.map((c, k) => td('th', c, k)).join('') + '</tr></thead><tbody>' +
+          body.map((r) => '<tr>' + head.map((_, k) => td('td', r[k] || '', k)).join('') + '</tr>').join('') + '</tbody></table></div>');
+      } else if ((m = line.match(MD.item))) {
+        const ordered = /\d/.test(m[2]);
+        const start = ordered ? parseInt(m[2], 10) : 1;
+        const items = [];
+        let loose = false;
+        while (i < lines.length) {
+          const mm = lines[i].match(MD.item);
+          if (!mm || /\d/.test(mm[2]) !== ordered) break;
+          const col = mm[1].length + mm[2].length + (mm[3].length > 4 || !mm[3] ? 1 : mm[3].length);
+          const body = [mm[4]];
+          for (i++; i < lines.length; i++) {
+            const l = lines[i];
+            if (!l.trim()) {
+              let j = i + 1;
+              while (j < lines.length && !lines[j].trim()) j++;
+              if (j < lines.length && indentOf(lines[j]) >= col) { body.push(''); continue; }
+              break;
+            }
+            if (indentOf(l) >= col) body.push(l.slice(col));
+            else if (body[body.length - 1] !== '' && !startsBlock(l)) body.push(l.trim()); // lazy continuation of the same paragraph
+            else break;
+          }
+          items.push(body);
+          // Blank lines between two items make the list "loose" (each item is a paragraph).
+          let j = i;
+          while (j < lines.length && !lines[j].trim()) j++;
+          const next = j < lines.length && lines[j].match(MD.item);
+          if (j > i && next && /\d/.test(next[2]) === ordered) { loose = true; i = j; }
+          else if (j > i) break;
+        }
+        const lis = items.map((body) => {
+          let first = body[0], box = '';
+          const t = first.match(/^\[([ xX])\]\s+(.*)$/);
+          if (t) { box = '<span class="mdbox' + (t[1] === ' ' ? '' : ' on') + '" aria-label="' + (t[1] === ' ' ? 'to do' : 'done') + '">' + (t[1] === ' ' ? '' : '✓') + '</span>'; first = t[2]; }
+          let html = mdBlocks([first, ...body.slice(1)], base);
+          if (!loose) html = html.replace(/^<p>([\s\S]*?)<\/p>/, '$1');
+          return '<li' + (box ? ' class="task"' : '') + '>' + box + html + '</li>';
+        }).join('');
+        out.push(ordered ? '<ol' + (start !== 1 ? ' start="' + start + '"' : '') + '>' + lis + '</ol>' : '<ul>' + lis + '</ul>');
+      } else {
+        const p = [];
+        for (; i < lines.length && lines[i].trim() && !(p.length && startsBlock(lines[i])) && !(lines[i].includes('|') && i + 1 < lines.length && MD.tsep.test(lines[i + 1])); i++) p.push(lines[i]);
+        if (!p.length) { p.push(lines[i]); i++; }
+        // Two trailing spaces or a backslash at the end of a line keep the line break.
+        out.push('<p>' + p.map((l, k) => mdInline(l.trim(), base) + (k < p.length - 1 ? (/( {2,}|\\)$/.test(l) ? '<br>' : ' ') : '')).join('') + '</p>');
+      }
+    }
+    return out.join('');
+  }
+  const markdown = (text, base) => mdBlocks(String(text || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'), base);
+  // Expanded content: the formatted text, with a switch to the Markdown source (for copying).
+  function cardContent(i, key) {
+    const raw = ui.open.has('raw:' + key);
+    return '<div class="mdview"><div class="mdbar"><span>' + (raw ? 'Markdown source' : 'Content') + '</span>' +
+      '<button type="button" class="linkbtn" data-raw="' + esc(key) + '">' + (raw ? 'Show formatted' : 'Show Markdown source') + '</button></div>' +
+      (raw ? '<pre>' + esc(i.body || '(empty)') + '</pre>' : '<div class="md">' + (i.body ? markdown(i.body, i.url) : '<p class="mute">(empty)</p>') + '</div>') + '</div>';
+  }
   let shownItems = [];
   function skillsFiltered() {
     const k = ui.seg.skills;
@@ -618,10 +741,11 @@
         list.map(([i, n]) => {
           const br = i.branches || [i.branch];
           const chips = [i.scope, br.length > 1 ? 'branches ' + br.join(', ') + (i.differs ? ' (versions differ)' : '') : 'branch ' + br[0], i.model && 'model ' + i.model, ...(i.tools || []).slice(0, 8)].filter(Boolean);
-          return '<article class="card" id="c' + n + '"><div class="hd"><h3>' + highlight(i.name) + '</h3><span class="pill ' + i.kind + '">' + (i.kind === 'agent' ? 'Agent' : 'Skill') + '</span></div>' +
+          const key = 'card:' + i.repo + ':' + i.path, open = ui.open.has(key);
+          return '<article class="card' + (open ? ' full' : '') + '" id="c' + n + '" data-key="' + esc(key) + '"><div class="hd"><h3>' + highlight(i.name) + '</h3><span class="pill ' + i.kind + '">' + (i.kind === 'agent' ? 'Agent' : 'Skill') + '</span></div>' +
             '<p class="desc">' + (i.description ? highlight(i.description) : 'No description.') + '</p>' +
-            '<div class="chips">' + chips.map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div><div class="path">' + esc(i.path) + '</div>' +
-            '<div class="row"><a class="lnk" href="' + safeUrl(i.url) + '" target="_blank" rel="noopener">Open on GitHub</a><button type="button" class="lnk" data-more="' + n + '" aria-expanded="false">Show content</button></div></article>';
+            '<div class="chips">' + chips.map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' + (open ? cardContent(i, key) : '') + '<div class="path">' + esc(i.path) + '</div>' +
+            '<div class="row"><a class="lnk" href="' + safeUrl(i.url) + '" target="_blank" rel="noopener">Open on GitHub</a><button type="button" class="lnk" data-more="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Hide content' : 'Show content') + '</button></div></article>';
         }).join('') + '</div></section>';
     }).join('');
   }
@@ -823,14 +947,14 @@
     if (k) ui.seg.travaux = k.dataset.segGo;
     const f = e.target.closest('[data-focus]');
     if (f) { const h = hashFor(f.dataset.go, f.dataset.focus); if (location.hash === h) { render(); window.scrollTo(0, 0); } else location.hash = h; return; }
-    const b = e.target.closest('[data-more]');
-    if (!b) return;
-    const c = $('c' + b.dataset.more), open = b.getAttribute('aria-expanded') === 'true';
-    b.setAttribute('aria-expanded', String(!open));
-    b.textContent = open ? 'Show content' : 'Hide content';
-    c.classList.toggle('full', !open);
-    if (open) c.querySelector('pre')?.remove();
-    else { const p = document.createElement('pre'); p.textContent = shownItems[Number(b.dataset.more)].body || '(empty)'; c.insertBefore(p, c.querySelector('.path')); }
+    // Show / hide a card's content, or switch it between formatted and Markdown source. Kept across refreshes.
+    const tg = e.target.closest('[data-more], [data-raw]');
+    if (!tg) return;
+    const ok = tg.dataset.more ? tg.dataset.more : 'raw:' + tg.dataset.raw;
+    if (ui.open.has(ok)) ui.open.delete(ok); else ui.open.add(ok);
+    const id = tg.closest('.card')?.id;
+    renderSkills();
+    if (id) $(id)?.querySelector(tg.dataset.more ? '[data-more]' : '[data-raw]')?.focus();
   });
   async function copy(btn, text) {
     const label = btn.textContent;
