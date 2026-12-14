@@ -30,6 +30,10 @@ Every change to a shipped file needs the cache version bumped, or installed copi
 
 The user also keeps a copy of the app as a claude.ai artifact titled "My repositories". When asked to update it, republish `index.html`, `app.js` and `app.css`, plus `core.js` / `monitor.js` if they changed. Inside claude.ai the page cannot reach GitHub and shows the bundled snapshot.
 
+## Issues
+
+`.claude/skills/issue/SKILL.md` processes GitHub issues (triage, fix, independent review by `.claude/agents/issue-fix-reviewer.md`, PR to `main`). A daily Claude scheduled task runs it unattended on every public repository of the owner. The `.claude/` files are not shipped by the app, so changing them needs no cache bump.
+
 ## Architecture
 
 **Script load order** (`index.html`): `core.js` → `monitor.js` → `snapshot.js` → `stats.js` → `app.js`.
