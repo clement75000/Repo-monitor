@@ -34,6 +34,7 @@
   let statsData = window.STATS || null;
   try { const s = JSON.parse(store.get('rm.stats') || 'null'); if (s && s.repos && (!statsData || s.generatedAt > statsData.generatedAt)) statsData = s; } catch {}
   let shownAlerts = [];
+  let lastCalls = 0; // GitHub requests made by the last update, shown with the quota
   const ui = { snzOpen: '', showSlept: false, allAlerts: false, tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid', open: new Set(), shown: { subject: 30, feed: 150 } };
   const AF0 = { period: 'all', who: 'all', status: 'all', fresh: false };
   ui.af = { ...AF0 };
@@ -125,7 +126,7 @@
     $('ownerName').textContent = state.owner || settings.owner || '';
     const when = state.scannedAt ? fullDate(state.scannedAt) + ' (' + ago(state.scannedAt) + ')' : '';
     const label = source === 'none' ? 'No data yet.' : source === 'snapshot' ? 'Data saved in the app, ' + when + '.' : source === 'live' ? 'Updated ' + when + '.' : 'Last read on this device, ' + when + '.';
-    $('meta').textContent = label + (state.rate && state.rate.remaining != null ? ' GitHub quota: ' + state.rate.remaining + '/' + state.rate.limit + '.' : '');
+    $('meta').textContent = label + (state.rate && state.rate.remaining != null ? ' GitHub quota: ' + state.rate.remaining + '/' + state.rate.limit + (lastCalls ? ', ' + lastCalls + ' used by the last update' : '') + '.' : '');
     const sel = $('repoSel');
     const names = repos().map((r) => r.full_name).sort((a, b) => a.localeCompare(b));
     if (ui.repo && !names.includes(ui.repo)) ui.repo = '';
@@ -1134,7 +1135,8 @@
       persist();
       pruneSnoozes();
       $('prog').style.width = '100%';
-      setStatus(api.calls() + ' GitHub request' + (api.calls() > 1 ? 's' : '') + ' for this update.');
+      lastCalls = api.calls();
+      setStatus('');
       render();
       loadStats();
     } catch (err) {
