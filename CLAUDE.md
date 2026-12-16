@@ -32,7 +32,7 @@ The user also keeps a copy of the app as a claude.ai artifact titled "My reposit
 
 ## Issues
 
-`.claude/skills/issue/SKILL.md` processes GitHub issues (triage, fix, independent review by `.claude/agents/issue-fix-reviewer.md`, PR to `main`). A daily Claude scheduled task runs it unattended on every public repository of the owner. The `.claude/` files are not shipped by the app, so changing them needs no cache bump.
+The `issues:issue` skill processes GitHub issues (triage, fix, independent review by `issues:issue-reviewer`, PR to `main`). It comes from the shared `claude-skills` marketplace ([clement75000/Claude-Skills](https://github.com/clement75000/Claude-Skills)), enabled in `.claude/settings.json` with `ui:design` and `ui:verify`; what the skills need to know about this repo is in `.claude/skill-notes/issue.md`. A daily Claude scheduled task emails a digest of the open issues of every public repository of the owner. The `.claude/` files are not shipped by the app, so changing them needs no cache bump.
 
 ## Architecture
 
