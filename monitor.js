@@ -169,8 +169,11 @@
     }
     out.ci = ciState(repo, out.runs);
 
-    // Is the default branch protected? Settings don't move pushed_at, so re-read once a day.
-    if (prev && typeof prev.protected === 'boolean' && now - (prev.fetched.protection || 0) < 24 * 60 * MIN) out.protected = prev.protected;
+    // Is the default branch protected? Settings don't move pushed_at. "Yes" is kept for a day; "no" is read again
+    // at each update, so that protecting the branch shows at once. Without a token an unchanged answer still
+    // counts towards the 60 requests/hour, so "no" is then kept for an hour. Archived: not checked, kept for a day.
+    const keepProtection = (prev && prev.protected) || repo.archived ? 24 * 60 * MIN : opts.authed ? 0 : 60 * MIN;
+    if (prev && typeof prev.protected === 'boolean' && now - (prev.fetched.protection || 0) < keepProtection) out.protected = prev.protected;
     else if (repo.size === 0) out.protected = null;
     else {
       try { out.protected = !!(await api.json(base + '/branches/' + enc(repo.default_branch))).protected; out.fetched.protection = now; }
