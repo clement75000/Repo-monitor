@@ -52,7 +52,7 @@ The `issues:issue` skill processes GitHub issues (triage, fix, independent revie
   - **Rendering:** builds HTML strings into `innerHTML`. Always pass dynamic values through `esc()` and URLs through `safeUrl()`.
   - **Re-renders:** `render()` re-runs on every data change, including mid-scan, so don't fill form fields there. The Settings form, for example, is filled only when you navigate to it, in `route()`.
 - **Data flow:** at start, `state` comes from `localStorage` (`rm.state`) or else `window.SNAPSHOT`. The app probes `api.github.com/rate_limit`:
-  - **Reachable:** `update()` refreshes, and `schedule()` repeats it at the chosen interval. `repoDetail` reuses the previous result when `pushed_at` is unchanged. ETag'd responses are cached in `rm.etags`, so a quiet update costs about 2 requests.
+  - **Reachable:** `update()` refreshes, and `schedule()` repeats it at the chosen interval. `repoDetail` reuses the previous result when `pushed_at` is unchanged. Branch protection doesn't move `pushed_at`: a protected branch is re-read once a day, an unprotected one at every update (every hour without a token). ETag'd responses are cached in `rm.etags`, so a quiet update costs about 2 requests.
   - **Not reachable** (e.g. inside claude.ai): it shows the offline banner and offers a self-contained HTML download (`standalone()`).
 - **Persistence:** everything lives in `localStorage` under `rm.*` keys:
   - `rm.state`, `rm.etags`: cached data.
