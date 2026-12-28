@@ -624,6 +624,27 @@
       '<div class="d">' + (withBranch ? esc(x.branch) + ' · ' : '') + esc(Monitor.friendly(x.title)) + '</div><div class="d" title="' + esc(fullDate(x.updated_at)) + '">' + line(x) + '</div></div>' + hist +
       (open && runs.length > 1 ? '<ul class="older">' + runs.slice(1).map((r) => { const [rc, rl] = runLabel(r); return '<li><span class="lamp ' + rc + '" aria-hidden="true"></span><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(rl) + ' · ' + esc(Monitor.friendly(r.title)) + '</a><span class="d">' + line(r) + '</span></li>'; }).join('') + '</ul>' : '') + '</li>';
   }
+  /** Stack the CI cards in columns: each goes to the shortest one, so a short card leaves no hole under it. */
+  const ciPack = { key: '', cols: [] };
+  function packCi() {
+    const grid = $('cilist').querySelector('.cigrid');
+    if (!grid || !grid.clientWidth) return;
+    const GAP = 12, MIN = 400, cards = [...grid.children];
+    const n = Math.max(1, Math.floor((grid.clientWidth + GAP) / (MIN + GAP)));
+    const heights = cards.map((c) => Math.ceil(c.getBoundingClientRect().height) + GAP);
+    // Same cards, same number of columns: each card keeps its column, so opening one never moves another sideways.
+    const key = n + '|' + cards.map((c) => c.dataset.repo).join('|'), keep = key === ciPack.key;
+    if (!keep) { ciPack.key = key; ciPack.cols = []; }
+    const ends = Array(n).fill(0);
+    cards.forEach((c, i) => {
+      const col = keep ? ciPack.cols[i] : (ciPack.cols[i] = ends.indexOf(Math.min(...ends)));
+      c.style.gridArea = (ends[col] + 1) + ' / ' + (col + 1) + ' / span ' + heights[i];
+      ends[col] += heights[i];
+    });
+    grid.style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
+    grid.classList.add('packed');
+  }
+  const ciSizes = new ResizeObserver(packCi);
   function renderCi() {
     const onlyFail = ui.seg.ci === 'fail';
     const rs = repos().filter((r) => inRepo(r.full_name) && (!onlyFail || worstCi(r) === 'fail'));
@@ -649,11 +670,15 @@
       }).join('');
       const others = runs.filter((x) => at(x) < 0), ok = pre + '*', open = ui.open.has(ok);
       const nb = new Set(others.map((x) => x.branch)).size, nf = others.filter((x) => runLabel(x)[0] === 'fail').length;
-      return '<section class="drawer"><header><h2><a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><span class="pill ' + w + '">' + esc(CI_MARK[w] || '') + ' ' + esc(CI_WORD[w] || '') + '</span></header>' + body +
+      return '<section class="drawer" data-repo="' + esc(r.full_name) + '"><header><h2><a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><span class="pill ' + w + '">' + esc(CI_MARK[w] || '') + ' ' + esc(CI_WORD[w] || '') + '</span></header>' + body +
         (others.length ? '<button type="button" class="others" data-ciopen="' + esc(ok) + '" aria-expanded="' + open + '">' + plural(others.length, 'run') + ' on ' + nb + ' other branch' + (nb > 1 ? 'es' : '') + (nf ? ' · ' + nf + ' failed' : '') + '</button>' +
           (open ? '<ul class="runs">' + rowsOf(others, pre + '*:', true) + '</ul>' : '') : '') + '</section>';
     }).join('') + '</div>' +
       (quiet.length ? '<p class="note">No GitHub Actions run: ' + quiet.map((r) => '<a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a>' + (r.runs ? '' : ' (not read yet)')).join(', ') + '.</p>' : '');
+    packCi();
+    ciSizes.disconnect();
+    const grid = $('cilist').querySelector('.cigrid');
+    for (const el of [grid, ...grid.children]) ciSizes.observe(el);
   }
 
   function renderSante() {
