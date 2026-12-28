@@ -323,20 +323,20 @@
       const nAg = its.filter((i) => i.kind === 'agent').length, nSk = its.length - nAg;
       const prs = (r.issues || []).filter((i) => i.pr && !i.draft).length, iss = (r.issues || []).filter((i) => !i.pr).length;
       const next = active(todo([r])).find((a) => a.level !== 'info');
-      const w = worstCi(r);
+      const rel = r.release;
+      const meta = [r.archived && 'archived', r.fork && 'fork', nAg && plural(nAg, 'agent'), nSk && plural(nSk, 'skill'), r.language, r.license, r.stars && '★ ' + r.stars, r.forks && plural(r.forks, 'fork')].filter(Boolean).join(' · ');
       return '<article class="repo"><div class="hd"><h3><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h3>' +
-        (w === 'none' || w === 'unknown' ? '<span class="pill none">' + (w === 'none' ? 'No CI' : 'CI not read') + '</span>' : '') + '</div>' +
-        (r.description ? '<p>' + esc(r.description) + '</p>' : '') +
-        (w !== 'none' && w !== 'unknown' ? '<div class="cil" aria-label="CI by branch">' + ciLine(r) + '</div>' : '') +
-        (r.release && r.release.ahead ? '<p class="rel' + (r.release.prs.length >= 3 ? ' due' : '') + '"><a href="' + safeUrl(r.release.url) + '" target="_blank" rel="noopener">' + esc(releaseText(r.release)) + '</a>' + (r.release.prs.length >= 3 ? ': a release may be due.' : '') + '</p>' : '') +
+        '<div class="cil" role="group" aria-label="CI by branch">' + ciLine(r) + '</div></div>' +
+        (r.description ? '<p class="desc" title="' + esc(r.description) + '">' + esc(r.description) + '</p>' : '') +
+        (rel && rel.ahead ? '<p class="rel' + (rel.prs.length >= 3 ? ' due' : '') + '"><a href="' + safeUrl(rel.url) + '" target="_blank" rel="noopener" title="' + esc(releaseText(rel)) + '">' + esc(rel.head) + ' +' + plural(rel.ahead, 'commit') + (rel.prs.length ? ' · ' + plural(rel.prs.length, 'PR') : '') + (rel.prs.length >= 3 ? ' · release due?' : '') + '</a></p>' : '') +
         (next ? '<p class="next"><span class="lamp ' + next.level + '" aria-hidden="true"></span>Next step: <a href="' + safeUrl(next.url) + '" target="_blank" rel="noopener">' + esc(/^[A-Z][a-z ]/.test(next.text) ? next.text.charAt(0).toLowerCase() + next.text.slice(1) : next.text) + '</a></p>' : '') +
+        '<div class="foot">' +
         (strip.some((n) => n) ? '<div class="strip" role="img" aria-label="Activity over the last 14 days: ' + strip.reduce((x, y) => x + y, 0) + ' events">' + strip.map((n, i) => i < firstDay ? '<i class="na" style="height:6%" title="' + esc(dayLabel(i)) + ': not read"></i>' : '<i class="' + (n ? '' : 'z') + '" style="height:' + (n ? Math.max(12, (100 * n) / max) : 6) + '%" title="' + plural(n, 'event') + ' on ' + esc(dayLabel(i)) + '"></i>').join('') + '</div>' +
           '<div class="striplab"><span>' + (firstDay ? 'read since ' + esc(dayLabel(firstDay)) : '14 days ago') + '</span><span>today</span></div>'
           : '<p class="quiet">No public activity read over 14 days (GitHub can take a few hours to publish it).</p>') +
-        '<div class="stats"><span>Last push <b>' + esc(ago(r.pushed_at)) + '</b></span><span><b>' + prs + '</b> PR' + (prs > 1 ? 's' : '') + ' to review · <b>' + iss + '</b> issue' + (iss > 1 ? 's' : '') + '</span>' +
-        (its.length ? '<span><b>' + (nAg ? plural(nAg, 'agent') + (nSk ? ', ' : '') : '') + (nSk ? plural(nSk, 'skill') : '') + '</b></span>' : '') + '</div>' +
-        '<details class="more"><summary>Details</summary><div class="chips">' + [r.language, r.license && 'licence ' + r.license, '★ ' + r.stars, plural(r.forks, 'fork'), r.archived && 'archived', r.fork && 'fork'].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div></details>' +
-        '<div class="row"><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="activite">Activity</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="travaux">PRs and issues</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="ci">CI</button></div></article>';
+        '<div class="stats"><span>Pushed <b>' + esc(ago(r.pushed_at)) + '</b></span><span><b>' + prs + '</b> PR' + (prs === 1 ? '' : 's') + ' · <b>' + iss + '</b> issue' + (iss === 1 ? '' : 's') + '</span></div>' +
+        '<p class="meta" title="' + esc(meta) + '">' + esc(meta) + '</p>' +
+        '<div class="row"><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="activite">Activity</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="travaux">PRs and issues</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="ci">CI</button></div></div></article>';
     }).join('') : '<div class="empty">No public repository followed. Check the account in Settings.</div>';
   }
 
@@ -624,6 +624,27 @@
       '<div class="d">' + (withBranch ? esc(x.branch) + ' · ' : '') + esc(Monitor.friendly(x.title)) + '</div><div class="d" title="' + esc(fullDate(x.updated_at)) + '">' + line(x) + '</div></div>' + hist +
       (open && runs.length > 1 ? '<ul class="older">' + runs.slice(1).map((r) => { const [rc, rl] = runLabel(r); return '<li><span class="lamp ' + rc + '" aria-hidden="true"></span><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(rl) + ' · ' + esc(Monitor.friendly(r.title)) + '</a><span class="d">' + line(r) + '</span></li>'; }).join('') + '</ul>' : '') + '</li>';
   }
+  /** Stack the CI cards in columns: each goes to the shortest one, so a short card leaves no hole under it. */
+  const ciPack = { key: '', cols: [] };
+  function packCi() {
+    const grid = $('cilist').querySelector('.cigrid');
+    if (!grid || !grid.clientWidth) return;
+    const GAP = 12, MIN = 400, cards = [...grid.children];
+    const n = Math.max(1, Math.floor((grid.clientWidth + GAP) / (MIN + GAP)));
+    const heights = cards.map((c) => Math.ceil(c.getBoundingClientRect().height) + GAP);
+    // Same cards, same number of columns: each card keeps its column, so opening one never moves another sideways.
+    const key = n + '|' + cards.map((c) => c.dataset.repo).join('|'), keep = key === ciPack.key;
+    if (!keep) { ciPack.key = key; ciPack.cols = []; }
+    const ends = Array(n).fill(0);
+    cards.forEach((c, i) => {
+      const col = keep ? ciPack.cols[i] : (ciPack.cols[i] = ends.indexOf(Math.min(...ends)));
+      c.style.gridArea = (ends[col] + 1) + ' / ' + (col + 1) + ' / span ' + heights[i];
+      ends[col] += heights[i];
+    });
+    grid.style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
+    grid.classList.add('packed');
+  }
+  const ciSizes = new ResizeObserver(packCi);
   function renderCi() {
     const onlyFail = ui.seg.ci === 'fail';
     const rs = repos().filter((r) => inRepo(r.full_name) && (!onlyFail || worstCi(r) === 'fail'));
@@ -649,11 +670,15 @@
       }).join('');
       const others = runs.filter((x) => at(x) < 0), ok = pre + '*', open = ui.open.has(ok);
       const nb = new Set(others.map((x) => x.branch)).size, nf = others.filter((x) => runLabel(x)[0] === 'fail').length;
-      return '<section class="drawer"><header><h2><a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><span class="pill ' + w + '">' + esc(CI_MARK[w] || '') + ' ' + esc(CI_WORD[w] || '') + '</span></header>' + body +
+      return '<section class="drawer" data-repo="' + esc(r.full_name) + '"><header><h2><a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><span class="pill ' + w + '">' + esc(CI_MARK[w] || '') + ' ' + esc(CI_WORD[w] || '') + '</span></header>' + body +
         (others.length ? '<button type="button" class="others" data-ciopen="' + esc(ok) + '" aria-expanded="' + open + '">' + plural(others.length, 'run') + ' on ' + nb + ' other branch' + (nb > 1 ? 'es' : '') + (nf ? ' · ' + nf + ' failed' : '') + '</button>' +
           (open ? '<ul class="runs">' + rowsOf(others, pre + '*:', true) + '</ul>' : '') : '') + '</section>';
     }).join('') + '</div>' +
       (quiet.length ? '<p class="note">No GitHub Actions run: ' + quiet.map((r) => '<a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a>' + (r.runs ? '' : ' (not read yet)')).join(', ') + '.</p>' : '');
+    packCi();
+    ciSizes.disconnect();
+    const grid = $('cilist').querySelector('.cigrid');
+    for (const el of [grid, ...grid.children]) ciSizes.observe(el);
   }
 
   function renderSante() {
