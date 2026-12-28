@@ -96,8 +96,8 @@
     return '<svg class="st-svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(o.label + ' over ' + n + ' days: ' + summary) + '">' + svg + '</svg>';
   }
   const legend = (list) => '<div class="st-legend">' + list.map(([cls, name]) => '<span><i class="st-key ' + cls + '"></i>' + esc(name) + '</span>').join('') + '</div>';
-  function card(title, note, body, keys) {
-    return '<section class="st-card"><header><h3>' + esc(title) + '</h3>' + (note ? '<small>' + esc(note) + '</small>' : '') + '</header>' + (keys ? legend(keys) : '') + '<div class="st-plot">' + body + '<div class="st-tip" hidden></div></div></section>';
+  function card(title, note, body, keys, span) {
+    return '<section class="st-card"' + (span > 1 ? ' style="grid-column:span ' + span + '"' : '') + '><header><h3>' + esc(title) + '</h3>' + (note ? '<small>' + esc(note) + '</small>' : '') + '</header>' + (keys ? legend(keys) : '') + '<div class="st-plot">' + body + '<div class="st-tip" hidden></div></div></section>';
   }
 
   // ---------- The view ----------
@@ -107,7 +107,7 @@
   function change(vals, unit) {
     const a = first(vals), b = last(vals);
     if (a == null || b == null) return 'no history yet';
-    return signed(b - a) + (unit ? ' ' + unit : '') + ' in 30 days';
+    return signed(b - a) + (unit ? ' ' + unit : '');
   }
 
   /**
@@ -134,22 +134,24 @@
       'Days end at midnight, ' + esc(data.timeZone || 'UTC') + ' time. Lock files, minified and binary files are left out of the lines.' +
       (errors.length ? ' <span class="st-err">Not read this time, older figures kept: ' + errors.map((n) => esc(n.split('/')[1]) + ' (' + esc(data.repos[n].error) + ')').join(', ') + '.</span>' : '') + '</p>';
 
-    const kpis = '<div class="st-kpis">' +
+    const kpis = '<div class="sechead"><h2 class="sec">Today <small class="secnote">and the change over 30 days</small></h2></div><div class="st-kpis">' +
       kpi('Lines of code', L == null ? '—' : short(L), change(lines)) +
-      kpi('Tests', L ? Math.round((100 * T) / L) + ' %' : '—', T == null ? '' : nf.format(T) + ' lines of tests') +
+      kpi('Tests', L ? Math.round((100 * T) / L) + ' %' : '—', T == null ? '' : short(T) + ' lines') +
       kpi('Files', num(last(files)), change(files)) +
-      kpi('Commits', num(last(commits)), sum(col(days, 'commitsDay')) + ' in 30 days') +
+      kpi('Commits', num(last(commits)), signed(sum(col(days, 'commitsDay')))) +
       kpi('PRs merged', num(sum(col(days, 'merged'))), 'in 30 days') +
       kpi('Open issues', num(last(col(days, 'openIssues'))), change(col(days, 'openIssues'))) +
       kpi('Open PRs', num(last(col(days, 'openPRs'))), change(col(days, 'openPRs'))) +
       kpi('Stars', num(last(col(days, 'stars'))), change(col(days, 'stars'))) + '</div>';
 
-    // Two chart columns on wide screens.
-    const cols = (o.width || 800) >= 860 ? 2 : 1;
-    const w = ((o.width || 800) - (cols - 1) * 14) / cols - 30;
+    // As many chart columns as fit, up to four.
+    const W = o.width || 800, cols = W >= 1500 ? 4 : W >= 1000 ? 3 : W >= 620 ? 2 : 1;
+    const w = (W - (cols - 1) * 12) / cols - 30;
     const C = (kind, label, s, extra) => chart({ w, days: keys, kind, label, series: s, ...extra });
-    const charts = '<div class="st-grid' + (cols === 2 ? ' two' : '') + '">' +
-      card('Lines of code', 'all text files at the end of each day', C('line', 'Lines of code', [{ name: 'All lines', cls: 's1', values: lines }, { name: 'Tests', cls: 's2', values: tests }]), [['s1', 'All lines'], ['s2', 'Tests']]) +
+    // The first chart takes the cells the others would leave empty in its row.
+    const others = sum(col(days, 'stars')) ? 6 : 5, span = cols - (others % cols);
+    const charts = '<div class="st-grid" style="--cols:' + cols + '">' +
+      card('Lines of code', 'all text files at the end of each day', C('line', 'Lines of code', [{ name: 'All lines', cls: 's1', values: lines }, { name: 'Tests', cls: 's2', values: tests }], { w: w * span + (span - 1) * 42 }), [['s1', 'All lines'], ['s2', 'Tests']], span) +
       card('Commits per day', 'on the default branch', C('bar', 'Commits per day', [{ name: 'Commits', cls: 's1', values: col(days, 'commitsDay') }])) +
       card('Open issues and pull requests', 'at the end of each day', C('line', 'Open issues and pull requests', [{ name: 'Issues', cls: 'si', values: col(days, 'openIssues') }, { name: 'Pull requests', cls: 'sp', values: col(days, 'openPRs') }]), [['si', 'Issues'], ['sp', 'Pull requests']]) +
       card('Pull requests merged per day', '', C('bar', 'Pull requests merged per day', [{ name: 'Merged', cls: 'sm', values: col(days, 'merged') }])) +
@@ -158,7 +160,9 @@
       (sum(col(days, 'stars')) ? card('Stars', '', C('line', 'Stars', [{ name: 'Stars', cls: 's1', values: col(days, 'stars') }])) : '') +
       '</div>';
 
-    return head + kpis + charts + (repo ? details(data.repos[repo]) : table(data, names));
+    // Old or partly read figures are said first; otherwise the method is a footnote.
+    const warn = stale || errors.length;
+    return (warn ? head : '') + kpis + charts + (repo ? details(data.repos[repo]) : table(data, names)) + (warn ? '' : head);
   }
 
   /** Lines by file type and the largest files of one repository. */
@@ -192,7 +196,7 @@
   /** Tooltips: one listener on the view's container, for every chart drawn in it. */
   function attach(el) {
     const hide = (plot) => { const t = plot && plot.querySelector('.st-tip'); if (t) t.hidden = true; el.querySelectorAll('.st-hit.on').forEach((r) => r.classList.remove('on')); };
-    el.addEventListener('pointermove', (e) => {
+    const show = (e) => {
       const hit = e.target.closest && e.target.closest('.st-hit');
       const plot = e.target.closest && e.target.closest('.st-plot');
       if (!hit || !plot) { el.querySelectorAll('.st-plot').forEach(hide); return; }
@@ -207,8 +211,10 @@
       tip.style.left = Math.min(Math.max(0, x - tip.offsetWidth / 2), pr.width - tip.offsetWidth) + 'px';
       tip.style.top = '-4px';
       tip.style.transform = 'translateY(-100%)';
-    });
-    el.addEventListener('pointerleave', () => el.querySelectorAll('.st-plot').forEach(hide));
+    };
+    el.addEventListener('pointermove', show);
+    el.addEventListener('pointerdown', show); // a tap shows the day's figures too
+    el.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && el.querySelectorAll('.st-plot').forEach(hide));
   }
 
   root.StatsView = { render, attach, series, chart };
