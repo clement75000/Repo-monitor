@@ -323,20 +323,20 @@
       const nAg = its.filter((i) => i.kind === 'agent').length, nSk = its.length - nAg;
       const prs = (r.issues || []).filter((i) => i.pr && !i.draft).length, iss = (r.issues || []).filter((i) => !i.pr).length;
       const next = active(todo([r])).find((a) => a.level !== 'info');
-      const w = worstCi(r);
+      const rel = r.release;
+      const meta = [r.archived && 'archived', r.fork && 'fork', nAg && plural(nAg, 'agent'), nSk && plural(nSk, 'skill'), r.language, r.license, r.stars && '★ ' + r.stars, r.forks && plural(r.forks, 'fork')].filter(Boolean).join(' · ');
       return '<article class="repo"><div class="hd"><h3><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h3>' +
-        (w === 'none' || w === 'unknown' ? '<span class="pill none">' + (w === 'none' ? 'No CI' : 'CI not read') + '</span>' : '') + '</div>' +
-        (r.description ? '<p>' + esc(r.description) + '</p>' : '') +
-        (w !== 'none' && w !== 'unknown' ? '<div class="cil" aria-label="CI by branch">' + ciLine(r) + '</div>' : '') +
-        (r.release && r.release.ahead ? '<p class="rel' + (r.release.prs.length >= 3 ? ' due' : '') + '"><a href="' + safeUrl(r.release.url) + '" target="_blank" rel="noopener">' + esc(releaseText(r.release)) + '</a>' + (r.release.prs.length >= 3 ? ': a release may be due.' : '') + '</p>' : '') +
+        '<div class="cil" role="group" aria-label="CI by branch">' + ciLine(r) + '</div></div>' +
+        (r.description ? '<p class="desc" title="' + esc(r.description) + '">' + esc(r.description) + '</p>' : '') +
+        (rel && rel.ahead ? '<p class="rel' + (rel.prs.length >= 3 ? ' due' : '') + '"><a href="' + safeUrl(rel.url) + '" target="_blank" rel="noopener" title="' + esc(releaseText(rel)) + '">' + esc(rel.head) + ' +' + plural(rel.ahead, 'commit') + (rel.prs.length ? ' · ' + plural(rel.prs.length, 'PR') : '') + (rel.prs.length >= 3 ? ' · release due?' : '') + '</a></p>' : '') +
         (next ? '<p class="next"><span class="lamp ' + next.level + '" aria-hidden="true"></span>Next step: <a href="' + safeUrl(next.url) + '" target="_blank" rel="noopener">' + esc(/^[A-Z][a-z ]/.test(next.text) ? next.text.charAt(0).toLowerCase() + next.text.slice(1) : next.text) + '</a></p>' : '') +
+        '<div class="foot">' +
         (strip.some((n) => n) ? '<div class="strip" role="img" aria-label="Activity over the last 14 days: ' + strip.reduce((x, y) => x + y, 0) + ' events">' + strip.map((n, i) => i < firstDay ? '<i class="na" style="height:6%" title="' + esc(dayLabel(i)) + ': not read"></i>' : '<i class="' + (n ? '' : 'z') + '" style="height:' + (n ? Math.max(12, (100 * n) / max) : 6) + '%" title="' + plural(n, 'event') + ' on ' + esc(dayLabel(i)) + '"></i>').join('') + '</div>' +
           '<div class="striplab"><span>' + (firstDay ? 'read since ' + esc(dayLabel(firstDay)) : '14 days ago') + '</span><span>today</span></div>'
           : '<p class="quiet">No public activity read over 14 days (GitHub can take a few hours to publish it).</p>') +
-        '<div class="stats"><span>Last push <b>' + esc(ago(r.pushed_at)) + '</b></span><span><b>' + prs + '</b> PR' + (prs > 1 ? 's' : '') + ' to review · <b>' + iss + '</b> issue' + (iss > 1 ? 's' : '') + '</span>' +
-        (its.length ? '<span><b>' + (nAg ? plural(nAg, 'agent') + (nSk ? ', ' : '') : '') + (nSk ? plural(nSk, 'skill') : '') + '</b></span>' : '') + '</div>' +
-        '<details class="more"><summary>Details</summary><div class="chips">' + [r.language, r.license && 'licence ' + r.license, '★ ' + r.stars, plural(r.forks, 'fork'), r.archived && 'archived', r.fork && 'fork'].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div></details>' +
-        '<div class="row"><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="activite">Activity</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="travaux">PRs and issues</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="ci">CI</button></div></article>';
+        '<div class="stats"><span>Pushed <b>' + esc(ago(r.pushed_at)) + '</b></span><span><b>' + prs + '</b> PR' + (prs === 1 ? '' : 's') + ' · <b>' + iss + '</b> issue' + (iss === 1 ? '' : 's') + '</span></div>' +
+        '<p class="meta" title="' + esc(meta) + '">' + esc(meta) + '</p>' +
+        '<div class="row"><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="activite">Activity</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="travaux">PRs and issues</button><button type="button" class="lnk" data-focus="' + esc(r.full_name) + '" data-go="ci">CI</button></div></div></article>';
     }).join('') : '<div class="empty">No public repository followed. Check the account in Settings.</div>';
   }
 
