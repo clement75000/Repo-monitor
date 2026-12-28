@@ -35,7 +35,7 @@
   try { const s = JSON.parse(store.get('rm.stats') || 'null'); if (s && s.repos && (!statsData || s.generatedAt > statsData.generatedAt)) statsData = s; } catch {}
   let shownAlerts = [];
   let lastCalls = 0; // GitHub requests made by the last update, shown with the quota
-  const ui = { snzOpen: '', showSlept: false, allAlerts: false, tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'pr', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid', open: new Set(), shown: { subject: 30, feed: 150 } };
+  const ui = { snzOpen: '', showSlept: false, allAlerts: false, tab: 'apercu', repo: '', q: '', seg: { activite: 'subject', travaux: 'all', ci: 'all', skills: 'all', sante: 'all' }, layout: store.get('rm.layout') || 'grid', open: new Set(), shown: { subject: 30, feed: 150 } };
   const AF0 = { period: 'all', who: 'all', status: 'all', fresh: false };
   ui.af = { ...AF0 };
   try { Object.assign(ui.af, JSON.parse(store.get('rm.actfilters') || '{}')); } catch {}
@@ -85,6 +85,7 @@
     }
     saveSnoozes();
   }
+  const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5v5l3 2"/></svg>';
   const CI_MARK = { ok: '✓', fail: '✗', running: '…', warn: '!', none: '–' };
   const CI_WORD = { ok: 'OK', fail: 'failing', running: 'running', warn: 'cancelled', none: 'no recent run' };
 
@@ -110,7 +111,7 @@
   const SEGS = {
     apercu: [],
     activite: [['subject', 'By subject'], ['all', 'All'], ['push', 'Commits'], ['pr', 'PRs'], ['issue', 'Issues'], ['run', 'CI'], ['other', 'Other']],
-    travaux: [['pr', 'Pull requests'], ['issue', 'Issues']],
+    travaux: [['all', 'All'], ['pr', 'Pull requests'], ['issue', 'Issues']],
     ci: [['all', 'All'], ['fail', 'Failing']],
     skills: [['all', 'All'], ['agent', 'Agents'], ['skill', 'Skills']],
     sante: [['all', 'All checks'], ['bad', 'To fix']],
@@ -118,7 +119,12 @@
   function renderSeg() {
     $('filters').hidden = ui.tab === 'settings';
     const segs = SEGS[ui.tab] || [];
-    $('seg').innerHTML = segs.map(([k, l]) => '<button type="button" data-seg="' + k + '" aria-pressed="' + (ui.seg[ui.tab] === k) + '">' + esc(l) + '</button>').join('');
+    const rs = repos().filter((r) => inRepo(r.full_name));
+    // How many items a filter holds, so an empty one is known before it is opened.
+    const n = ui.tab === 'travaux' ? { pr: rs.flatMap((r) => r.issues || []).filter((i) => i.pr).length, issue: rs.flatMap((r) => r.issues || []).filter((i) => !i.pr).length }
+      : ui.tab === 'ci' ? { fail: rs.filter((r) => worstCi(r) === 'fail').length }
+      : ui.tab === 'sante' ? { bad: rs.filter((r) => !(r.ok === false && r.stars == null)).reduce((t, r) => t + healthScore(r).bad.length, 0) } : {};
+    $('seg').innerHTML = segs.map(([k, l]) => '<button type="button" data-seg="' + k + '" aria-pressed="' + (ui.seg[ui.tab] === k) + '">' + esc(l) + (n[k] != null ? ' <span class="n">' + n[k] + '</span>' : '') + '</button>').join('');
     $('q').hidden = ui.tab === 'ci' || ui.tab === 'apercu' || ui.tab === 'sante' || ui.tab === 'stats';
   }
 
@@ -126,11 +132,15 @@
     $('ownerName').textContent = state.owner || settings.owner || '';
     const when = state.scannedAt ? fullDate(state.scannedAt) + ' (' + ago(state.scannedAt) + ')' : '';
     const label = source === 'none' ? 'No data yet.' : source === 'snapshot' ? 'Data saved in the app, ' + when + '.' : source === 'live' ? 'Updated ' + when + '.' : 'Last read on this device, ' + when + '.';
-    $('meta').textContent = label + (state.rate && state.rate.remaining != null ? ' GitHub quota: ' + state.rate.remaining + '/' + state.rate.limit + (lastCalls ? ', ' + lastCalls + ' used by the last update' : '') + '.' : '');
+    const old = state.scannedAt && Date.now() - Date.parse(state.scannedAt) > DAY;
+    $('fresh').textContent = source === 'none' || !state.scannedAt ? 'No data yet' : old ? '⚠ Data from ' + ago(state.scannedAt) : 'Updated ' + ago(state.scannedAt);
+    $('fresh').className = 'fresh' + (old ? ' old' : '');
+    $('fresh').title = when;
+    $('meta').textContent = $('metaCfg').textContent = label + (state.rate && state.rate.remaining != null ? ' GitHub quota: ' + state.rate.remaining + '/' + state.rate.limit + (lastCalls ? ', ' + lastCalls + ' used by the last update' : '') + '.' : '');
     const sel = $('repoSel');
     const names = repos().map((r) => r.full_name).sort((a, b) => a.localeCompare(b));
     if (ui.repo && !names.includes(ui.repo)) ui.repo = '';
-    sel.innerHTML = '<option value="">All repositories (' + names.length + ')</option>' + names.map((n) => '<option' + (n === ui.repo ? ' selected' : '') + ' value="' + esc(n) + '">' + esc(n.split('/')[1] || n) + '</option>').join('');
+    sel.innerHTML = '<option value="">All repos (' + names.length + ')</option>' + names.map((n) => '<option' + (n === ui.repo ? ' selected' : '') + ' value="' + esc(n) + '">' + esc(n.split('/')[1] || n) + '</option>').join('');
   }
 
   function ciLine(r) {
@@ -155,13 +165,13 @@
     const names = new Set(rs.map((r) => r.full_name));
     const ev = (state.events || []).filter((e) => e.at > seenAt && names.has(e.repo));
     const when = new Date(seenAt).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    if (!ev.length) return '<p class="since">Nothing new since your last visit (data from ' + esc(when) + ').</p>';
+    if (!ev.length) return '<p class="since">Nothing new since your last visit (' + esc(when) + ').</p>';
     const n = (f) => ev.filter(f).length;
     const commits = ev.filter((e) => e.kind === 'push').reduce((t, e) => t + (Number((e.text.match(/^(\d+) commit/) || [])[1]) || 1), 0);
     const parts = [[n((e) => e.kind === 'merge'), 'PR merged', 'PRs merged'], [n((e) => e.kind === 'pr' && (e.act === 'opened' || / (opened|ouverte)$/.test(e.text))), 'PR opened', 'PRs opened'],
       [n((e) => e.kind === 'issue' && (e.act === 'opened' || / (opened|ouverte)$/.test(e.text))), 'issue opened', 'issues opened'], [n((e) => e.kind === 'issue' && (e.act === 'closed' || / (closed|fermée)$/.test(e.text))), 'issue closed', 'issues closed'],
       [commits, 'commit', 'commits'], [n((e) => e.kind === 'release'), 'release published', 'releases published']].filter(([k]) => k > 0);
-    return '<p class="since"><b>Since your last visit</b> (data from ' + esc(when) + '): ' + (parts.length ? parts.map(([k, one, many]) => k + ' ' + (k > 1 ? many : one)).join(' · ') : ev.length + ' event' + (ev.length > 1 ? 's' : '')) +
+    return '<p class="since"><b>Since your last visit</b> (' + esc(when) + '): ' + (parts.length ? parts.map(([k, one, many]) => k + ' ' + (k > 1 ? many : one)).join(' · ') : ev.length + ' event' + (ev.length > 1 ? 's' : '')) +
       ' <a href="#activite">See</a></p>';
   }
 
@@ -215,7 +225,7 @@
     // Phones: one accordion per repo. The summary carries what needs attention; the rest opens on tap.
     const acc = rs.map((r) => {
       const key = 'repo:' + r.full_name, open = ui.open.has(key) ? ' open' : '';
-      if (unread(r)) return '<details class="racc" data-key="' + esc(key) + '"' + open + '><summary><span class="nm">' + esc(r.name) + '</span><span class="pill info">Not read yet</span></summary>' +
+      if (unread(r)) return '<details class="racc" data-key="' + esc(key) + '"' + open + '><summary><span class="lamp info" aria-hidden="true"></span><span class="nm">' + esc(r.name) + '</span><span class="hints"><span class="pill info">Not read yet</span></span></summary>' +
         '<div class="bd"><p class="mute">It will be read at the next online update.</p><div class="ft">' + link(r).replace('>' + esc(r.name) + '<', '>Open on GitHub<') + '</div></div></details>';
       const c = gridCells(r);
       const ciFail = [c.main, c.dev].some((x) => x && x.state === 'fail');
@@ -223,9 +233,10 @@
       const lamp = ciFail ? 'bad' : c.prs ? 'act' : c.due ? 'act' : ciRun ? 'running' : c.healthCls === 'warn' ? 'warn' : 'ok';
       const hints = (ciFail ? '<span class="pill bad">✗ CI</span>' : '') + (c.prs ? '<span class="pill act">' + plural(c.prs, 'PR') + '</span>' : '') + (c.due ? '<span class="pill act">release due</span>' : '');
       const line = (label, val) => val ? '<dt>' + esc(label) + '</dt><dd>' + (val.html || val) + '</dd>' : '';
+      const sick = c.hs.bad.length ? '<span class="pill warn">' + plural(c.hs.bad.length, 'check') + ' to fix</span>' : '';
       return '<details class="racc" data-key="' + esc(key) + '"' + open + '><summary>' +
-        '<span class="lamp ' + lamp + '" aria-hidden="true"></span><span class="nm">' + esc(r.name) + '</span>' + hints +
-        '<span class="cib ' + c.healthCls + '" title="Health">' + c.healthTxt + '</span><span class="ago">' + esc(ago(r.pushed_at)) + '</span></summary>' +
+        '<span class="lamp ' + lamp + '" aria-hidden="true"></span><span class="nm">' + esc(r.name) + '</span><span class="hints">' + hints + sick + '</span>' +
+        '<span class="ago">' + esc(ago(r.pushed_at)) + '</span></summary>' +
         '<div class="bd"><dl>' + line('CI main', c.main) + line('CI dev', c.dev) + line('PRs to review', c.prsBtn) + line('Issues', c.issBtn) +
         line('dev → main', c.rel && c.relText ? c.rel + '<small>' + esc(c.relText) + '</small>' : c.rel) + line('Health', c.healthBtn) + '</dl>' +
         '<div class="ft"><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' +
@@ -262,10 +273,12 @@
     const ciBad = rs.filter((r) => worstCi(r) === 'fail').length;
     const prs = issues.filter((i) => i.pr && !i.draft).length;
     const iss = issues.filter((i) => !i.pr).length;
+    const toFix = rs.filter((r) => !(r.ok === false && r.stars == null)).reduce((n, r) => n + healthScore(r).bad.length, 0);
     const k = [
-      ['CI failing', ciBad, ciBad ? 'bad' : 'ok', '#ci', ciBad ? plural(ciBad, 'repository').replace('repositorys', 'repositories') + ' to fix' : 'all green'],
+      ['CI failing', ciBad, ciBad ? 'bad' : rs.length ? 'ok' : '', '#ci', !rs.length ? 'nothing read yet' : ciBad ? plural(ciBad, 'repository').replace('repositorys', 'repositories') + ' to fix' : 'all green'],
       ['PRs to review', prs, prs ? 'act' : '', '#travaux', prs ? 'waiting for you' : 'none waiting'],
-      ['Open issues', iss, '', '#travaux', plural(rs.length, 'repository').replace('repositorys', 'repositories') + ' followed'],
+      ['Open issues', iss, '', '#travaux', 'in ' + plural(rs.length, 'repository').replace('repositorys', 'repositories')],
+      ['Checks to fix', toFix, toFix ? 'warn' : rs.length ? 'ok' : '', '#sante', !rs.length ? 'nothing read yet' : toFix ? 'in repository health' : 'health in order'],
     ];
     $('kpis').innerHTML = k.map(([l, n, c, h, sub]) => '<a class="kpi ' + c + '" href="' + h + '"' + (h === '#travaux' ? ' data-seg-go="' + (l === 'PRs to review' ? 'pr' : 'issue') + '"' : '') + '><b>' + n + '</b><span>' + esc(l) + '</span><small>' + esc(sub) + '</small></a>').join('');
     $('since').innerHTML = sinceLastVisit(rs);
@@ -281,13 +294,14 @@
         '<button type="button" class="linkbtn" data-snz="' + i + '">Cancel</button></div>' : '';
       return '<li class="' + (sleeping ? 'slept' : a.level) + '" data-key="' + esc(key) + '"><span class="lamp ' + (sleeping ? 'info' : a.level) + '" aria-hidden="true"></span><div class="tx"><b>' + esc(a.text) + '</b>' +
         '<small>' + esc(a.repo.split('/')[1]) + (a.detail ? ' · ' + esc(a.detail.replace(/^\[In-app report\]\s*/, '')) : '') + (a.at ? ' · ' + esc(ago(a.at)) : '') + (sleeping ? ' · hidden ' + esc(snoozeLabel(a)) : '') + '</small></div>' +
-        '<a class="lnk act" href="' + safeUrl(a.url) + '" target="_blank" rel="noopener">' + esc(a.action || 'Open') + '</a>' +
+        '<a class="lnk act" href="' + safeUrl(a.url) + '" target="_blank" rel="noopener"><span>' + esc(a.action || 'Open') + '</span></a>' +
         (sleeping ? '<button type="button" class="lnk" data-wake="' + i + '">Show again</button>'
-          : '<button type="button" class="lnk snzbtn" data-snz="' + i + '" aria-expanded="' + (ui.snzOpen === key) + '" title="Hide it for a while (s)">Later</button>') + menu + '</li>';
+          : '<button type="button" class="lnk snzbtn" data-snz="' + i + '" aria-expanded="' + (ui.snzOpen === key) + '" title="Hide it for a while (s)">' + CLOCK + '<span>Later</span></button>') + menu + '</li>';
     };
     const extra = now0.length > 12 ? '<li class="more-issues"><button type="button" class="linkbtn" data-allalerts>' + (ui.allAlerts ? 'Show fewer' : '+ ' + (now0.length - 12) + ' more to do') + '</button></li>' : '';
     const sleepers = later.length ? '<li class="more-issues"><button type="button" class="linkbtn" data-showslept aria-expanded="' + !!ui.showSlept + '">' + (ui.showSlept ? 'Hide' : 'Show') + ' ' + later.length + ' hidden for later</button></li>' + (ui.showSlept ? later.map((a) => alertRow(a, true)).join('') : '') : '';
     $('alerts').innerHTML = (now0.length ? now0.slice(0, ui.allAlerts ? now0.length : 12).map((a) => alertRow(a, false)).join('') + extra + moreIssues(now0.filter((a) => a.kind === 'issue').length)
+      : !rs.length ? '<li class="none"><span class="lamp info" aria-hidden="true"></span><div class="tx"><b>No data yet.</b><small>It fills in at the next online update.</small></div></li>'
       : '<li class="none"><span class="lamp ok" aria-hidden="true"></span><div class="tx"><b>Nothing to do.</b><small>' + (later.length ? 'Everything left is hidden for later. ' : 'CI green, no PR waiting. ') + 'Data from ' + esc(ago(state.scannedAt)) + '.</small></div></li>' + moreIssues(0)) + sleepers;
 
     const ev = activity();
@@ -315,7 +329,7 @@
         (r.description ? '<p>' + esc(r.description) + '</p>' : '') +
         (w !== 'none' && w !== 'unknown' ? '<div class="cil" aria-label="CI by branch">' + ciLine(r) + '</div>' : '') +
         (r.release && r.release.ahead ? '<p class="rel' + (r.release.prs.length >= 3 ? ' due' : '') + '"><a href="' + safeUrl(r.release.url) + '" target="_blank" rel="noopener">' + esc(releaseText(r.release)) + '</a>' + (r.release.prs.length >= 3 ? ': a release may be due.' : '') + '</p>' : '') +
-        (next ? '<p class="next"><span class="lamp ' + next.level + '" aria-hidden="true"></span>Next step: <a href="' + safeUrl(next.url) + '" target="_blank" rel="noopener">' + esc(next.text.charAt(0).toLowerCase() + next.text.slice(1)) + '</a></p>' : '') +
+        (next ? '<p class="next"><span class="lamp ' + next.level + '" aria-hidden="true"></span>Next step: <a href="' + safeUrl(next.url) + '" target="_blank" rel="noopener">' + esc(/^[A-Z][a-z ]/.test(next.text) ? next.text.charAt(0).toLowerCase() + next.text.slice(1) : next.text) + '</a></p>' : '') +
         (strip.some((n) => n) ? '<div class="strip" role="img" aria-label="Activity over the last 14 days: ' + strip.reduce((x, y) => x + y, 0) + ' events">' + strip.map((n, i) => i < firstDay ? '<i class="na" style="height:6%" title="' + esc(dayLabel(i)) + ': not read"></i>' : '<i class="' + (n ? '' : 'z') + '" style="height:' + (n ? Math.max(12, (100 * n) / max) : 6) + '%" title="' + plural(n, 'event') + ' on ' + esc(dayLabel(i)) + '"></i>').join('') + '</div>' +
           '<div class="striplab"><span>' + (firstDay ? 'read since ' + esc(dayLabel(firstDay)) : '14 days ago') + '</span><span>today</span></div>'
           : '<p class="quiet">No public activity read over 14 days (GitHub can take a few hours to publish it).</p>') +
@@ -340,8 +354,16 @@
     });
     const top = actTop(all.length - list.length);
     if (!list.length) { $('feed').innerHTML = top + '<div class="empty">No subject' + (ui.q || afActive() ? ' for these filters' : ' in the last 90 days (GitHub keeps no more)') + '.' + (afActive() ? ' <button type="button" class="linkbtn" data-afreset>Reset filters</button>' : '') + '</div>'; return; }
-    $('feed').innerHTML = top + '<p class="note" title="A fix PR is recognised from its branch name, e.g. fix/87-…">An issue, the PR that fixes it, its merge and the CI runs that followed, grouped together. ' + plural(loose.length, 'event') + ' with no subject are under “All”.</p><div class="threads">' +
-      list.slice(0, ui.shown.subject).map(subjectCard).join('') + '</div>' + moreBtn(list.length, ui.shown.subject, 'subject', 'subject');
+    // What is still open gets a full card; finished subjects are one line each, opened on demand.
+    const isDone = (t) => subjectStatus(t)[3] === 'done';
+    const open = list.filter((t) => !isDone(t)), done = list.filter(isDone);
+    const shownOpen = open.slice(0, ui.shown.subject), shownDone = done.slice(0, Math.max(0, ui.shown.subject - open.length));
+    $('feed').innerHTML = top +
+      '<h2 class="sec">Open <span class="n">' + open.length + '</span></h2>' +
+      (open.length ? '<div class="threads">' + shownOpen.map(subjectCard).join('') + '</div>' : '<p class="calm"><span class="lamp ok" aria-hidden="true"></span>Nothing in progress.</p>') +
+      (shownDone.length ? '<h2 class="sec">Done <span class="n">' + done.length + '</span></h2><div class="trows">' + shownDone.map(subjectRow).join('') + '</div>' : '') +
+      moreBtn(list.length, ui.shown.subject, 'subject', 'subject') +
+      (loose.length ? '<p class="note">' + plural(loose.length, 'event') + ' with no subject: see “All”.</p>' : '');
   }
 
   // ---------- Subject card ----------
@@ -355,11 +377,19 @@
     if (s < 7 * 86400) return Math.round(s / 86400) + ' d';
     return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   }
+  // The merge of a subject's PR. GitHub's event list only holds the last 100 events; when the merge has left it,
+  // the CI run of the merge commit ("Merge of PR #…") still tells that it happened.
+  function mergeOf(t) {
+    const m = t.events.find((e) => e.kind === 'merge');
+    if (m) return m;
+    const run = t.open === 'pr' ? null : t.events.filter((e) => e.kind === 'run' && /^Merge of PR #/.test(e.detail || '')).pop(); // the oldest: closest to the merge
+    return run ? { at: run.at, detail: ((run.detail.match(/\(([^)]+)\)/) || [])[1] || 'PR') + ' → ' + run.branch } : null;
+  }
   // Where a subject stands, as four steps: [{ label, state: done | now | todo | bad | skip, at, note }]
   function subjectTrack(t) {
     const ev = t.events.slice().reverse(); // oldest first
     const find = (f) => ev.find(f);
-    const merge = find((e) => e.kind === 'merge');
+    const merge = mergeOf(t);
     const prOpen = find((e) => e.kind === 'pr' && (e.act === 'opened' || / opened$/.test(e.text)));
     const prClosed = !merge && find((e) => e.kind === 'pr' && (e.act === 'closed' || / closed$/.test(e.text)));
     const base = merge && / → /.test(merge.detail || '') ? merge.detail.split(' → ')[1] : 'dev';
@@ -369,7 +399,7 @@
     const afterRuns = merge ? runs.filter((e) => e.at >= merge.at && (e.branch === base || /^Merge of PR/.test(e.detail || ''))) : [];
     const runStep = (list, label) => {
       const r = lastOf(list.filter((e) => e.lamp !== 'warn')) || lastOf(list);
-      if (!r) return { label, state: 'todo' };
+      if (!r) return { label, state: merge ? 'na' : 'todo' };
       return { label, state: r.lamp === 'bad' ? 'bad' : r.lamp === 'running' ? 'now' : 'done', at: r.at, note: r.text };
     };
     if (t.issue) {
@@ -411,36 +441,55 @@
       return { ...e, text: 'CI ' + verb + ' on ' + e.branch, sub: names.length === 1 && names[0] === 'CI' ? '' : names.join(', ') };
     });
   }
-  const TRACK_TIP = { done: 'done', now: 'in progress', todo: 'not yet', bad: 'failed', skip: 'skipped' };
-  function subjectCard(t) {
-    const n = t.issue || t.pr;
-    const status = subjectStatus(t);
-    const isNew = seenAt && t.at > seenAt;
-    const key = t.repo + '#' + n, open = ui.open.has(key);
-    const track = subjectTrack(t);
+  const TRACK_TIP = { done: 'done', now: 'in progress', todo: 'not yet', bad: 'failed', skip: 'skipped', na: 'no longer in GitHub’s recent history' };
+  function subjectParts(t, limit, key, open) {
     const rows = compactEvents(t.events);
-    const LIMIT = 4;
     let prevTime = '';
-    const steps = rows.slice(0, open ? rows.length : LIMIT).map((e) => {
+    const steps = rows.slice(0, open ? rows.length : limit).map((e) => {
       const tm = shortAgo(e.at), show = tm !== prevTime;
       prevTime = tm;
       return '<li><span class="lamp ' + esc(e.lamp || e.kind) + '" aria-hidden="true"></span><div class="ev"><a href="' + safeUrl(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a>' +
         (e.sub ? '<span class="sub">' + esc(e.sub) + '</span>' : '') + '</div>' +
         '<time datetime="' + esc(e.at) + '" title="' + esc(fullDate(e.at)) + '"' + (show ? '' : ' class="same"') + '>' + esc(tm) + '</time></li>';
     }).join('');
-    const more = rows.length > LIMIT ? '<button type="button" class="linkbtn moreev" data-expand="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show fewer' : 'Show ' + plural(rows.length - LIMIT, 'older event')) + '</button>' : '';
-    const route = (t.events.find((e) => (e.kind === 'pr' || e.kind === 'merge') && / → /.test(e.detail || '')) || {}).detail;
-    const title = t.title ? t.title.replace(/^\[In-app report\]\s*/, '') : t.pr ? (route ? 'Merge ' + route.replace(' → ', ' into ') : 'PR #' + t.pr) : 'Subject #' + n;
+    const route = (t.events.find((e) => (e.kind === 'pr' || e.kind === 'merge') && / → /.test(e.detail || '')) || mergeOf(t) || {}).detail;
+    // A PR's check runs carry its title, even when the PR itself has left GitHub's recent events.
+    const named = (t.events.find((e) => e.kind === 'run' && e.detail && !/^Merge /.test(e.detail) && !/ → /.test(e.detail) && e.branch !== (route || '').split(' → ')[1]) || {}).detail;
     const gh = 'https://github.com/' + t.repo;
-    const links = (t.issue ? '<a class="ref" href="' + safeUrl(gh + '/issues/' + t.issue) + '" target="_blank" rel="noopener">Issue #' + t.issue + '</a>' : '') +
-      (t.pr ? '<a class="ref" href="' + safeUrl(gh + '/pull/' + t.pr) + '" target="_blank" rel="noopener">PR #' + t.pr + '</a>' : '');
-    const trackHtml = '<ol class="track" aria-label="Progress">' + track.map((st) => '<li class="' + st.state + '" title="' + esc(st.label + ': ' + TRACK_TIP[st.state] + (st.at ? ', ' + fullDate(st.at) : '') + (st.note ? ' (' + st.note + ')' : '')) + '"><i aria-hidden="true"></i><span>' + esc(st.label) + '</span></li>').join('') + '</ol>';
-    return '<article class="thread s-' + status[3] + ' p-' + status[0] + '">' +
-      '<header class="hd"><div class="who"><span class="trepo">' + esc(t.repo.split('/')[1]) + '</span>' + (isNew ? '<span class="newdot" title="New since your last visit">New</span>' : '') + '</div>' +
+    return {
+      rows: rows.length,
+      steps: '<ol class="steps">' + steps + '</ol>',
+      title: t.title ? t.title.replace(/^\[In-app report\]\s*/, '') : named ? named : t.pr ? (/ → /.test(route || '') ? 'Merge ' + route.replace(' → ', ' into ') : 'PR #' + t.pr) : 'Subject #' + (t.issue || t.pr),
+      links: (t.issue ? '<a class="ref" href="' + safeUrl(gh + '/issues/' + t.issue) + '" target="_blank" rel="noopener">Issue #' + t.issue + '</a>' : '') +
+        (t.pr ? '<a class="ref" href="' + safeUrl(gh + '/pull/' + t.pr) + '" target="_blank" rel="noopener">PR #' + t.pr + '</a>' : ''),
+      track: (track) => '<ol class="track" aria-label="Progress">' + track.map((st) => '<li class="' + st.state + '" title="' + esc(st.label + ': ' + TRACK_TIP[st.state] + (st.at ? ', ' + fullDate(st.at) : '') + (st.note ? ' (' + st.note + ')' : '')) + '"><i aria-hidden="true"></i><span>' + esc(st.label) + '</span></li>').join('') + '</ol>',
+      isNew: !!(seenAt && t.at > seenAt),
+    };
+  }
+  const NEW_TAG = '<span class="newdot" title="New since your last visit">New</span>';
+  function subjectCard(t) {
+    const status = subjectStatus(t);
+    const key = t.repo + '#' + (t.issue || t.pr), open = ui.open.has(key);
+    const LIMIT = 4;
+    const p = subjectParts(t, LIMIT, key, open);
+    const more = p.rows > LIMIT ? '<button type="button" class="linkbtn moreev" data-expand="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show fewer' : 'Show ' + plural(p.rows - LIMIT, 'older event')) + '</button>' : '';
+    return '<article class="thread" data-key="' + esc(key) + '">' +
+      '<header class="hd"><div class="who"><span class="trepo">' + esc(t.repo.split('/')[1]) + '</span>' + (p.isNew ? NEW_TAG : '') + '</div>' +
       '<span class="pill ' + status[0] + '"' + (status[2] ? ' title="' + esc(status[2]) + '"' : '') + '>' + esc(status[1]) + '</span></header>' +
-      '<h3>' + esc(title) + '</h3>' + trackHtml +
-      '<div class="stepsbox"><ol class="steps">' + steps + '</ol>' + more + '</div>' +
-      '<footer>' + links + '<span class="last" title="' + esc(fullDate(t.at)) + '">Last activity ' + esc(ago(t.at)) + '</span></footer></article>';
+      '<h3>' + esc(p.title) + '</h3>' + p.track(subjectTrack(t)) +
+      '<div class="stepsbox">' + p.steps + more + '</div>' +
+      '<footer>' + p.links + '<span class="last" title="' + esc(fullDate(t.at)) + '">' + esc(ago(t.at)) + '</span></footer></article>';
+  }
+  // A finished subject: one line, opened to show its steps. A failed step still shows on the closed line.
+  function subjectRow(t) {
+    const status = subjectStatus(t), track = subjectTrack(t);
+    const key = t.repo + '#' + (t.issue || t.pr), open = ui.open.has(key);
+    const p = subjectParts(t, 0, key, open);
+    const bad = track.find((st) => st.state === 'bad');
+    return '<article class="trow' + (open ? ' open' : '') + '" data-key="' + esc(key) + '"><h3><button type="button" class="tsum" data-expand="' + esc(key) + '" aria-expanded="' + open + '">' +
+      '<span class="tt">' + esc(p.title) + '</span><span class="tm"><b>' + esc(t.repo.split('/')[1]) + '</b><time datetime="' + esc(t.at) + '" title="' + esc(fullDate(t.at)) + '">' + esc(shortAgo(t.at)) + '</time>' + (p.isNew ? NEW_TAG : '') + '</span>' +
+      '<span class="ts">' + (bad ? '<span class="pill bad">✗ ' + esc(bad.label) + '</span>' : '') + '<span class="pill ' + status[0] + '">' + esc(status[1]) + '</span></span></button></h3>' +
+      (open ? '<div class="tbody">' + p.track(track) + p.steps + '<footer>' + p.links + '</footer></div>' : '') + '</article>';
   }
 
 
@@ -455,10 +504,10 @@
   }
   // [pill class, label, tooltip, filter group]
   function subjectStatus(t) {
-    const merged = t.events.some((e) => e.kind === 'merge');
+    const merge = mergeOf(t), merged = !!merge;
     if (t.open === 'issue') {
       if (!t.pr) return ['warn', 'Issue open', '', 'open'];
-      if (merged) return ['ok', 'Fixed on ' + ((t.events.find((e) => e.kind === 'merge' && / → /.test(e.detail || '')) || {}).detail || ' → dev').split(' → ')[1], 'The fix is merged; the issue stays open until the next release.', 'done'];
+      if (merged) return ['ok', 'Fixed on ' + ((/ → /.test(merge.detail || '') && merge.detail) || ' → dev').split(' → ')[1], 'The fix is merged; the issue stays open until the next release.', 'done'];
       return ['act', 'Fix proposed', '', 'open'];
     }
     if (t.open === 'pr') return ['act', 'PR to review', '', 'open'];
@@ -473,16 +522,17 @@
     '<div><h4>Subject status</h4><ul class="pills">' +
       '<li><span class="pill warn">Issue open</span>no fix yet</li><li><span class="pill act">PR to review</span>waiting on you</li>' +
       '<li><span class="pill ok">Merged</span>done; “Fixed on dev”: merged, issue open until the next release</li><li><span class="pill">Closed</span>nothing to do</li></ul>' +
-      '<p><span class="newtag">New</span> since your last visit</p></div>' +
+      '<p><span class="newtag">New</span> since your last visit</p>' +
+      '<p>A subject is an issue, the PR that fixes it (found by its branch name, e.g. fix/87-…), its merge and the CI runs that followed.</p></div>' +
     '</div></details>';
   function actTop(hiddenN) {
-    const sel = (k, label, opts) => '<label class="af"><span>' + label + '</span><select data-af="' + k + '">' + opts.map(([v, l]) => '<option value="' + v + '"' + (String(ui.af[k]) === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>';
-    return LEGEND + '<div class="afbar" role="group" aria-label="Activity filters">' +
+    const sel = (k, label, opts) => '<select aria-label="' + label + '" data-af="' + k + '"' + (ui.af[k] !== 'all' ? ' class="on"' : '') + '>' + opts.map(([v, l]) => '<option value="' + v + '"' + (String(ui.af[k]) === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
+    return '<div class="afbar" role="group" aria-label="Activity filters">' +
       sel('period', 'When', [['all', 'Any time'], ['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']]) +
       sel('who', 'Who', [['all', 'Everyone'], ['people', 'People'], ['bots', 'Bots']]) +
-      (ui.seg.activite === 'subject' ? sel('status', 'Status', [['all', 'All'], ['open', 'Open'], ['done', 'Done']]) : '') +
+      (ui.seg.activite === 'subject' ? sel('status', 'Status', [['all', 'Any status'], ['open', 'Open'], ['done', 'Done']]) : '') +
       (seenAt ? '<label class="af chk"><input type="checkbox" data-af="fresh"' + (ui.af.fresh ? ' checked' : '') + '> New only</label>' : '') +
-      (afActive() ? '<button type="button" class="linkbtn" data-afreset>Reset' + (hiddenN ? ' (' + hiddenN + ' hidden)' : '') + '</button>' : '') +
+      (afActive() ? '<button type="button" class="linkbtn" data-afreset>Reset' + (hiddenN ? ' (' + hiddenN + ' hidden)' : '') + '</button>' : '') + LEGEND +
       '</div>';
   }
   const dayKey = (at) => new Date(at).toDateString();
@@ -525,25 +575,28 @@
     }).join('') + '</ul>').join('') + moreBtn(list.length, ui.shown.feed, 'feed', 'event');
   }
 
-  function renderTravaux() {
-    const pr = ui.seg.travaux === 'pr';
+  function workList(pr) {
     const list = allIssues().filter((i) => i.pr === pr && inRepo(i.repo) && match(i.title, i.repo, i.user, ...(i.labels || []), '#' + i.number))
       .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
-    if (!list.length) {
-      const q = encodeURIComponent((ui.repo ? 'repo:' + ui.repo : 'user:' + (state.owner || settings.owner)) + (pr ? ' is:pr' : ' is:issue') + ' is:closed');
-      $('work').innerHTML = '<div class="empty">' + (pr ? 'No PR waiting' : 'No open issue') + (ui.q ? ' for this search' : '') + '.' +
-        '<br><a href="https://github.com/search?type=' + (pr ? 'pullrequests' : 'issues') + '&q=' + q + '" target="_blank" rel="noopener">See closed ' + (pr ? 'PRs' : 'issues') + ' on GitHub</a></div>';
-      return;
-    }
-    $('work').innerHTML = '<ul class="feed">' + list.map((i) => {
+    const q = encodeURIComponent((ui.repo ? 'repo:' + ui.repo : 'user:' + (state.owner || settings.owner)) + (pr ? ' is:pr' : ' is:issue') + ' is:closed');
+    const closed = '<a class="closedlnk" href="https://github.com/search?type=' + (pr ? 'pullrequests' : 'issues') + '&q=' + q + '" target="_blank" rel="noopener">Closed on GitHub</a>';
+    const head = '<header class="sechead"><h2 class="sec">' + (pr ? 'Pull requests' : 'Issues') + ' <span class="n">' + list.length + '</span></h2>' + closed + '</header>';
+    if (!list.length) return head + '<p class="calm"><span class="lamp ok" aria-hidden="true"></span>' + (pr ? 'No PR waiting' : 'No open issue') + (ui.q ? ' for this search' : '') + '.</p>';
+    return head + '<ul class="feed">' + list.map((i) => {
       const old = Date.now() - Date.parse(i.created_at) > 7 * DAY;
       const lamp = pr ? (i.draft ? 'info' : old ? 'warn' : 'ok') : 'issue';
-      const tag = pr ? (i.draft ? '<span class="tag">draft</span>' : '<span class="tag act">to review</span>') : (i.labels || []).includes('fixed-on-dev') ? '<span class="tag ok">fixed on dev</span>' : '';
-      return '<li><span class="lamp ' + lamp + '" aria-hidden="true"></span><a class="t" href="' + safeUrl(i.url) + '" target="_blank" rel="noopener">#' + i.number + ' ' + esc(i.title.replace(/^\[In-app report\]\s*/, '')) + '</a>' + tag +
-        '<time datetime="' + esc(i.updated_at) + '">' + esc(ago(i.updated_at)) + '</time>' +
-        '<div class="d">' + esc(i.repo.split('/')[1]) + ' · opened ' + esc(ago(i.created_at)) + ' by ' + esc(i.user) + (i.comments ? ' · ' + plural(i.comments, 'comment') : '') + (i.draft ? ' · draft' : '') +
-        (i.labels.length ? ' · ' + i.labels.map(esc).join(', ') : '') + '</div></li>';
+      const tag = pr ? (i.draft ? '<span class="tag">Draft</span>' : '<span class="tag act">To review</span>') : (i.labels || []).includes('fixed-on-dev') ? '<span class="tag ok">Fixed on dev</span>' : '';
+      const labels = (i.labels || []).filter((l) => l !== 'fixed-on-dev');
+      return '<li><span class="lamp ' + lamp + '" aria-hidden="true"></span><a class="t" href="' + safeUrl(i.url) + '" target="_blank" rel="noopener">' + esc(i.title.replace(/^\[In-app report\]\s*/, '')) + ' <span class="mute">#' + i.number + '</span></a>' +
+        '<time datetime="' + esc(i.updated_at) + '" title="' + esc(fullDate(i.updated_at)) + '">' + esc(ago(i.updated_at)) + '</time>' +
+        '<div class="d"><b>' + esc(i.repo.split('/')[1]) + '</b> · opened ' + esc(ago(i.created_at)) + ' by ' + esc(i.user) + (i.comments ? ' · ' + plural(i.comments, 'comment') : '') + '</div>' +
+        (tag || labels.length ? '<div class="chips">' + tag + labels.map((l) => '<span class="chip">' + esc(l) + '</span>').join('') + '</div>' : '') + '</li>';
     }).join('') + '</ul>';
+  }
+  function renderTravaux() {
+    const seg = ui.seg.travaux;
+    $('work').className = seg === 'all' ? 'work two' : 'work';
+    $('work').innerHTML = (seg === 'all' ? [true, false] : [seg === 'pr']).map((pr) => '<section>' + workList(pr) + '</section>').join('');
   }
 
   function duration(r) {
@@ -556,43 +609,73 @@
     return { success: ['ok', 'Passed'], failure: ['fail', 'Failed'], cancelled: ['warn', 'Cancelled'], timed_out: ['fail', 'Timed out'], skipped: ['none', 'Skipped'], startup_failure: ['fail', 'Failed to start'] }[r.conclusion] || ['none', r.conclusion || '—'];
   }
   const TRIGGER = { push: 'after push', pull_request: 'PR check', pull_request_target: 'PR check', schedule: 'scheduled', workflow_dispatch: 'started by hand', release: 'release', repository_dispatch: 'started by another repo', dynamic: 'GitHub job' };
+  const RUN_GLYPH = { ok: '✓', fail: '✗', running: '…', warn: '!', none: '–' };
+  /** One workflow on one branch: its latest run, and its earlier runs behind the history button. */
+  function runRow(runs, key, withBranch) {
+    const line = (x) => esc(ago(x.updated_at)) + (x.status === 'completed' ? ' · ' + esc(duration(x)) : '') + ' · ' + esc(TRIGGER[x.event] || x.event);
+    const x = runs[0], [c, l] = runLabel(x), open = ui.open.has(key);
+    const count = {};
+    for (const r of runs) { const w = runLabel(r)[1].toLowerCase(); count[w] = (count[w] || 0) + 1; }
+    const said = 'Last ' + runs.length + ' runs: ' + Object.entries(count).map(([w, n]) => n + ' ' + w).join(', ');
+    const hist = runs.length < 2 ? '' : '<button type="button" class="hist" data-ciopen="' + esc(key) + '" aria-expanded="' + open + '" aria-label="' + esc(said) + '" title="' + esc(said) + '">' +
+      runs.slice(0, 8).reverse().map((r) => '<i class="' + runLabel(r)[0] + '"></i>').join('') + '</button>';
+    return '<li class="run"><span class="mark ' + c + '" title="' + esc(l) + '"><span class="sr">' + esc(l) + '</span><span aria-hidden="true">' + RUN_GLYPH[c] + '</span></span>' +
+      '<div class="rt"><a class="t" href="' + safeUrl(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a>' + (c === 'ok' ? '' : ' <span class="pill ' + c + '">' + esc(l) + '</span>') +
+      '<div class="d">' + (withBranch ? esc(x.branch) + ' · ' : '') + esc(Monitor.friendly(x.title)) + '</div><div class="d" title="' + esc(fullDate(x.updated_at)) + '">' + line(x) + '</div></div>' + hist +
+      (open && runs.length > 1 ? '<ul class="older">' + runs.slice(1).map((r) => { const [rc, rl] = runLabel(r); return '<li><span class="lamp ' + rc + '" aria-hidden="true"></span><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(rl) + ' · ' + esc(Monitor.friendly(r.title)) + '</a><span class="d">' + line(r) + '</span></li>'; }).join('') + '</ul>' : '') + '</li>';
+  }
   function renderCi() {
     const onlyFail = ui.seg.ci === 'fail';
     const rs = repos().filter((r) => inRepo(r.full_name) && (!onlyFail || worstCi(r) === 'fail'));
-    if (!rs.length) { $('cilist').innerHTML = '<div class="empty">' + (onlyFail ? 'No repository with failing CI.' : 'No repository.') + '</div>'; return; }
-    $('cilist').innerHTML = rs.map((r) => {
+    if (!rs.length) { $('cilist').innerHTML = '<div class="empty">' + (onlyFail ? '<span class="lamp ok" aria-hidden="true"></span> No repository with failing CI.' : 'No repository.') + '</div>'; return; }
+    const rank = { fail: 0, running: 1, warn: 2, ok: 3, none: 4, unknown: 5 };
+    const own = (r) => (r.runs || []).filter((x) => x.event !== 'dynamic');
+    const sorted = rs.slice().sort((a, b) => rank[worstCi(a)] - rank[worstCi(b)] || String((own(b)[0] || {}).updated_at || '').localeCompare(String((own(a)[0] || {}).updated_at || '')));
+    const quiet = sorted.filter((r) => !own(r).length);
+    // Runs of the same workflow (on the same branch) make one row, newest first.
+    const rowsOf = (runs, prefix, byBranch) => {
+      const m = new Map();
+      for (const x of runs) { const k = x.name + (byBranch ? '\u0000' + x.branch : ''); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+      return [...m].map(([k, list]) => runRow(list, prefix + k.replace('\u0000', '@'), byBranch)).join('');
+    };
+    $('cilist').innerHTML = '<div class="cigrid">' + sorted.filter((r) => own(r).length).map((r) => {
       const groups = Monitor.ciByBranch(r, r.runs, extraBranches()) || [];
-      const order = (x) => { const i = groups.findIndex((g) => (g.pr ? x.event === 'pull_request' || x.event === 'pull_request_target' : g.branch === x.branch)); return i < 0 ? 99 : i; };
-      const runs = (r.runs || []).filter((x) => x.event !== 'dynamic').slice(0, 12).sort((x, y) => order(x) - order(y) || String(y.updated_at).localeCompare(String(x.updated_at)));
-      let cur = null;
-      const rows = runs.map((x) => {
-        const [c, l] = runLabel(x);
-        const g = order(x) < 99 ? groups[order(x)] : null;
-        const head = g ? (g.pr ? 'Pull requests' : 'Branch ' + g.branch) : 'Other branches';
-        const sep = head !== cur ? '<tr class="grp"><th colspan="5">' + esc(head) + '</th></tr>' : '';
-        cur = head;
-        return sep + '<tr><td><span class="pill ' + c + '">' + esc(l) + '</span></td><td><a href="' + safeUrl(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a><br><span class="when">' + esc(Monitor.friendly(x.title)) + '</span></td><td>' + esc(x.branch) + ' <span class="when">· ' + esc(TRIGGER[x.event] || x.event) + '</span></td><td class="num">' + esc(duration(x)) + '</td><td class="num"><span title="' + esc(fullDate(x.updated_at)) + '">' + esc(ago(x.updated_at)) + '</span></td></tr>';
+      const at = (x) => groups.findIndex((g) => (g.pr ? x.event === 'pull_request' || x.event === 'pull_request_target' : g.branch === x.branch && !/^pull_request/.test(x.event)));
+      const runs = own(r).sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at)));
+      const w = worstCi(r), pre = 'ci:' + r.full_name + ':';
+      const body = groups.map((g, i) => {
+        const mine = runs.filter((x) => at(x) === i);
+        return '<h3 class="grp">' + (g.pr ? 'Open pull requests' : esc(g.branch)) + '</h3>' + (mine.length ? '<ul class="runs">' + rowsOf(mine, pre + g.branch + ':', g.pr) + '</ul>' : '<p class="norun">Not tested recently: no run among the last 20.</p>');
       }).join('');
-      return '<section class="drawer"><header><h2><a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><div class="cil">' + ciLine(r) + '</div></header>' +
-        (runs.length ? '<table class="runs"><thead><tr><th>Status</th><th>Workflow</th><th>Branch</th><th class="num">Duration</th><th class="num">When</th></tr></thead><tbody>' + rows + '</tbody></table>'
-          : '<div class="empty">' + (r.runs ? 'No GitHub Actions workflow.' : 'CI status not read yet.') + '</div>') + '</section>';
-    }).join('');
+      const others = runs.filter((x) => at(x) < 0), ok = pre + '*', open = ui.open.has(ok);
+      const nb = new Set(others.map((x) => x.branch)).size, nf = others.filter((x) => runLabel(x)[0] === 'fail').length;
+      return '<section class="drawer"><header><h2><a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><span class="pill ' + w + '">' + esc(CI_MARK[w] || '') + ' ' + esc(CI_WORD[w] || '') + '</span></header>' + body +
+        (others.length ? '<button type="button" class="others" data-ciopen="' + esc(ok) + '" aria-expanded="' + open + '">' + plural(others.length, 'run') + ' on ' + nb + ' other branch' + (nb > 1 ? 'es' : '') + (nf ? ' · ' + nf + ' failed' : '') + '</button>' +
+          (open ? '<ul class="runs">' + rowsOf(others, pre + '*:', true) + '</ul>' : '') : '') + '</section>';
+    }).join('') + '</div>' +
+      (quiet.length ? '<p class="note">No GitHub Actions run: ' + quiet.map((r) => '<a href="' + safeUrl(r.url + '/actions') + '" target="_blank" rel="noopener">' + esc(r.name) + '</a>' + (r.runs ? '' : ' (not read yet)')).join(', ') + '.</p>' : '');
   }
 
   function renderSante() {
     const onlyBad = ui.seg.sante === 'bad';
     const rs = repos().filter((r) => inRepo(r.full_name) && !(r.ok === false && r.stars == null));
     if (!rs.length) { $('health').innerHTML = '<div class="empty">No repository read.</div>'; return; }
-    const cards = rs.map((r) => {
-      const hs = healthScore(r);
-      const checks = healthOf(r).filter((c) => !onlyBad || c.ok === false);
-      if (onlyBad && !checks.length) return '';
+    const cards = rs.slice().sort((a, b) => healthScore(b).bad.length - healthScore(a).bad.length || a.name.localeCompare(b.name)).map((r) => {
+      const hs = healthScore(r), all = healthOf(r);
+      if (onlyBad && !hs.bad.length) return '';
       const pct = hs.n ? Math.round((100 * hs.ok) / hs.n) : 0;
+      const calm = !hs.bad.length;
+      const good = onlyBad ? [] : all.filter((c) => c.ok === true), rest = onlyBad ? [] : all.filter((c) => c.ok !== true && c.ok !== false);
+      const nNa = rest.filter((c) => c.na).length, nUnk = rest.length - nNa;
+      const key = 'health:' + r.full_name;
+      const met = good.length ? '<ul class="passed" aria-label="Checks met">' + good.map((c) => '<li><span aria-hidden="true">✓</span>' + esc(c.label) + '</li>').join('') + '</ul>' : '';
       return '<section class="hcard"><header><div><h2><a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a></h2><small>' + (hs.bad.length ? plural(hs.bad.length, 'check') + ' to fix' : 'All in order') + '</small></div>' +
-        '<div class="score ' + (hs.bad.length ? 'warn' : 'ok') + '" role="img" aria-label="' + hs.ok + ' checks out of ' + hs.n + '"><b>' + hs.ok + '</b>/' + hs.n + '<i style="--p:' + pct + '%"></i></div></header><ul class="checks-list">' +
-        checks.map((c) => '<li class="' + (c.na ? 'na' : c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'unk') + '"><span class="mark" aria-hidden="true">' + (c.na ? '–' : c.ok === true ? '✓' : c.ok === false ? '✗' : '?') + '</span><div><b>' + esc(c.label) + (c.na ? ' <span class="pill">Not needed</span>' : '') + '</b>' +
-          (c.na ? '<small>' + esc(c.na) + '</small>' : c.ok === null ? '<small>' + esc(c.note || 'Not read yet.') + '</small>' : c.detail ? '<small>' + esc(c.detail) + '</small>' : '') + '</div>' +
-          (c.ok === false && c.fix ? '<a class="lnk" href="' + safeUrl(c.fix.url) + '" target="_blank" rel="noopener">' + esc(c.fix.label) + '</a>' : '') + '</li>').join('') + '</ul></section>';
+        '<div class="score ' + (hs.bad.length ? 'warn' : 'ok') + '" role="img" aria-label="' + hs.ok + ' checks out of ' + hs.n + '"><b>' + hs.ok + '</b>/' + hs.n + '<i style="--p:' + pct + '%"></i></div></header>' +
+        (hs.bad.length ? '<ul class="checks-list">' + hs.bad.map((c) => '<li class="bad fixrow"><span class="mark" aria-hidden="true">✗</span><div><b>' + esc(c.label) + '</b>' + (c.detail ? '<small>' + esc(c.detail) + '</small>' : '') + '</div>' +
+          (c.fix ? '<a class="lnk" href="' + safeUrl(c.fix.url) + '" target="_blank" rel="noopener">' + esc(c.fix.label) + '</a>' : '') + '</li>').join('') + '</ul>' : '') +
+        (calm ? '' : met) +
+        (rest.length || (calm && good.length) ? '<details class="more" data-key="' + esc(key) + '"' + (ui.open.has(key) ? ' open' : '') + '><summary>' + [calm && good.length + ' met', nUnk && nUnk + ' not read', nNa && nNa + ' not needed'].filter(Boolean).join(' · ') + '</summary>' + (calm ? met : '') + (rest.length ? '<ul class="checks-list">' +
+          rest.map((c) => '<li class="na"><span class="mark" aria-hidden="true">' + (c.na ? '–' : '?') + '</span><div><b>' + esc(c.label) + '</b><small>' + esc(c.na || c.note || 'Not read yet.') + '</small></div></li>').join('') + '</ul>' : '') + '</details>' : '') + '</section>';
     }).join('');
     $('health').innerHTML = cards || '<div class="empty">Nothing to fix in ' + (ui.repo ? 'this repository' : 'your repositories') + '.</div>';
   }
@@ -732,13 +815,14 @@
   }
   function renderSkills() {
     shownItems = skillsFiltered();
+    document.querySelector('.copyrow').hidden = !shownItems.length;
     if (!shownItems.length) { $('cat').innerHTML = '<div class="empty">' + (allItems().length ? 'No result for these filters.' : 'No agent or skill found in the repositories followed.') + '</div>'; return; }
     const groups = new Map();
     shownItems.forEach((i, n) => { if (!groups.has(i.repo)) groups.set(i.repo, []); groups.get(i.repo).push([i, n]); });
     $('cat').innerHTML = [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([repo, list]) => {
       const a = list.filter(([i]) => i.kind === 'agent').length;
       list.sort((x, y) => x[0].kind.localeCompare(y[0].kind) || x[0].name.localeCompare(y[0].name));
-      return '<section class="drawer"><header><h2><a href="https://github.com/' + esc(repo) + '" target="_blank" rel="noopener">' + esc(repo.split('/')[1]) + '</a></h2><span class="n">' + plural(a, 'agent') + ' · ' + plural(list.length - a, 'skill') + '</span></header><div class="cards">' +
+      return '<section class="skgroup"><header><h2><a href="https://github.com/' + esc(repo) + '" target="_blank" rel="noopener">' + esc(repo.split('/')[1]) + '</a></h2><span class="n">' + [a && plural(a, 'agent'), list.length - a && plural(list.length - a, 'skill')].filter(Boolean).join(' · ') + '</span></header><div class="cards">' +
         list.map(([i, n]) => {
           const br = i.branches || [i.branch];
           const chips = [i.scope, br.length > 1 ? 'branches ' + br.join(', ') + (i.differs ? ' (versions differ)' : '') : 'branch ' + br[0], i.model && 'model ' + i.model, ...(i.tools || []).slice(0, 8)].filter(Boolean);
@@ -846,11 +930,11 @@
   // What j / k move through in each view (only what is visible: the grid table on wide screens, the accordions on phones).
   const ITEMS = {
     apercu: '#alerts > li:not(.more-issues):not(.none), #repos tbody tr, #repos .racc, #repos .repo',
-    activite: '#feed .thread, #feed .feed > li:not(.seen)',
+    activite: '#feed .thread, #feed .trow, #feed .feed > li:not(.seen)',
     travaux: '#work .feed > li',
-    ci: '#cilist tbody tr:not(.grp)',
+    ci: '#cilist .run',
     skills: '#cat .card',
-    sante: '#health .checks-list > li',
+    sante: '#health .fixrow, #health .hcard:not(:has(.fixrow))',
   };
   let kbdKey = ''; // which item is selected, kept across re-renders when it can be found again
   const itemId = (el) => el.dataset.key || el.querySelector('a[href]')?.getAttribute('href') || el.id || el.textContent.slice(0, 60);
@@ -926,7 +1010,7 @@
     ui.af[f.dataset.af] = f.type === 'checkbox' ? f.checked : f.value;
     store.set('rm.actfilters', JSON.stringify(ui.af)); resetShown(); renderActivite();
   });
-  $('repos').addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.key; if (!k) return; if (e.target.open) ui.open.add(k); else ui.open.delete(k); }, true);
+  for (const id of ['repos', 'health']) $(id).addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.key; if (!k) return; if (e.target.open) ui.open.add(k); else ui.open.delete(k); }, true);
   $('feed').addEventListener('toggle', (e) => { if (e.target.classList.contains('legend')) store.set('rm.legend', e.target.open ? 'open' : null); }, true);
   document.querySelector('main').addEventListener('click', (e) => {
     const how = e.target.closest('[data-how]');
@@ -939,7 +1023,9 @@
     if (e.target.closest('[data-allalerts]')) { ui.allAlerts = !ui.allAlerts; renderApercu(); return; }
     if (e.target.closest('[data-afreset]')) { ui.af = { ...AF0 }; store.set('rm.actfilters', null); resetShown(); renderActivite(); return; }
     const ex = e.target.closest('[data-expand]');
-    if (ex) { const k = ex.dataset.expand; if (ui.open.has(k)) ui.open.delete(k); else ui.open.add(k); renderActivite(); return; }
+    if (ex) { const k = ex.dataset.expand; if (ui.open.has(k)) ui.open.delete(k); else ui.open.add(k); renderActivite(); $('feed').querySelector('[data-expand="' + CSS.escape(k) + '"]')?.focus({ preventScroll: true }); return; }
+    const co = e.target.closest('[data-ciopen]');
+    if (co) { const k = co.dataset.ciopen; if (ui.open.has(k)) ui.open.delete(k); else ui.open.add(k); renderCi(); $('cilist').querySelector('[data-ciopen="' + CSS.escape(k) + '"]')?.focus({ preventScroll: true }); return; }
     const sm = e.target.closest('[data-showmore]');
     if (sm) { const k = sm.dataset.showmore; ui.shown[k] += k === 'feed' ? 150 : 30; renderActivite(); return; }
     const lay = e.target.closest('[data-layout]');
@@ -984,7 +1070,16 @@
     $('saved').textContent = live ? 'Saved. Updating…' : 'Saved.';
     if (live) update();
   });
+  // Clearing removes the token and the settings too, so it takes a second tap within a few seconds.
+  let clearArmed = 0;
   $('clear').addEventListener('click', () => {
+    const b = $('clear');
+    if (!clearArmed) {
+      b.textContent = 'Tap again: token and settings go too'; b.classList.add('danger');
+      clearArmed = setTimeout(() => { clearArmed = 0; b.textContent = 'Clear local data'; b.classList.remove('danger'); }, 5000);
+      return;
+    }
+    clearTimeout(clearArmed);
     for (const k of ['rm.state', 'rm.etags', 'rm.token', 'rm.settings', 'rm.stats']) store.set(k, null);
     location.reload();
   });

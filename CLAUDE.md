@@ -63,4 +63,7 @@ The `issues:issue` skill processes GitHub issues (triage, fix, independent revie
 
   `rm.seen` is updated by `markSeen()` when the page is hidden. In a Playwright test that reloads the page, set it with `addInitScript`, or the reload marks everything as seen.
 - `sw.js` serves the app's own files network-first (with `cache: 'no-cache'`) and falls back to the cache offline. It never touches GitHub API calls.
-- `app.css`: theme variables at the top (`light-dark()` colours); the phone layout is the `@media(max-width:600px)` block (bottom tab bar, header icon buttons).
+- `app.css`: theme variables at the top (`light-dark()` colours; `--tap` is the control height, 40px with a mouse, 44px with a finger).
+  - **Shell:** side menu with labels above 1100px wide; icon rail from 601 to 1100px, and icons only in short landscape (under 600px high); the `@media(max-width:600px)` block is the phone layout (bottom tab bar, only the title row sticky, filters scroll with the page).
+  - **Inside a view**, use container queries on `.views`, not media queries: the menu's width changes with the screen. The repository table becomes accordions below 760px of view.
+  - **Density rule:** what needs the user is spelled out, what is fine is compressed. Finished subjects in Activity are one-line rows (`subjectRow`), CI shows one row per workflow and branch with earlier runs behind the history bars (`runRow`), and a repository whose health checks are all met is a closed card. A closed row must still show a failure inside it.

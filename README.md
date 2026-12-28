@@ -3,9 +3,9 @@
 An installable web app (PWA, iPhone included) that watches the **public** GitHub repositories of one account, live:
 
 - **Overview**: "To do now" (failing CI per branch, PRs to review, new issues, a release that may be due), what changed since your last visit, and every repository in a grid (CI on main and dev, PRs, issues, how far dev is ahead of main, health score, last push) or as cards.
-- **Activity**: the timeline of pushes, PRs, issues, comments, releases and CI runs, with new items marked. The "By subject" view groups an issue, the PR that fixes it (recognised from its branch name, e.g. `fix/87-…`), the merge and the CI runs that followed. Branch creations and deletions sit under "Other".
-- **PRs and issues**: everything open, across all repositories.
-- **CI**: the latest GitHub Actions runs, grouped by branch, with their trigger, status and duration.
+- **Activity**: the timeline of pushes, PRs, issues, comments, releases and CI runs, with new items marked. The "By subject" view groups an issue, the PR that fixes it (recognised from its branch name, e.g. `fix/87-…`), the merge and the CI runs that followed: open subjects as cards, finished ones as one line each. Branch creations and deletions sit under "Other".
+- **PRs and issues**: everything open, across all repositories, side by side on a wide screen.
+- **CI**: one card per repository, the ones failing first, with the latest run of each workflow on each branch (status, trigger, duration) and its earlier runs one tap away.
 - **Health**: a checklist per repository (description, README, licence, CI, protected default branch, dependency updates, green CI, waiting PRs, forgotten issues), with a link to fix each point.
 - **Stats**: 30 days of history per repository or for all of them: lines of code and test lines, files, commits per day, open issues and PRs, PRs merged, issues opened and closed, stars, then lines by file type and the largest files. A Claude scheduled task gathers them every day into `stats.json` (see below).
 - **Agents and skills**: the Claude Code agents (`.claude/agents/*.md`, plugin `agents/`) and skills (`SKILL.md`) found in the repositories, with their content.

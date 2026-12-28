@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=26">
+<link rel="stylesheet" href="app.css?v=27">
 </head>
 <body>
 <div class="shell">
@@ -42,29 +42,31 @@
   <div class="railfoot">
     <p class="meta" id="meta">Loading…</p>
     <p class="keyhint"><button type="button" id="keysBtn">Keyboard shortcuts</button> <kbd>?</kbd></p>
-    <div class="topbtns">
-      <a href="#settings" data-tab="settings" class="phone-only iconbtn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></a>
-      <button type="button" class="go" id="go" disabled hidden>Update now</button>
-      <button type="button" id="stop" hidden>Stop</button>
-    </div>
   </div>
 </aside>
 <div class="content">
   <header class="pagebar">
     <div class="wrap pagerow">
-      <h1 id="pageTitle">Overview</h1>
+      <div class="titlebar">
+        <div class="ttl"><h1 id="pageTitle">Overview</h1><p class="fresh" id="fresh"></p></div>
+        <div class="topbtns">
+          <button type="button" class="upd" id="go" aria-label="Update now" title="Update now (r)" disabled hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4l1.7-1.5M20 20v-4.5h-4.5"/></svg><span>Update</span></button>
+          <button type="button" class="upd" id="stop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg><span>Stop</span></button>
+          <a href="#settings" data-tab="settings" class="phone-only iconbtn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></a>
+        </div>
+        <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+      </div>
       <div class="filters filterrow" id="filters">
         <select id="repoSel" aria-label="Repository"><option value="">All repositories</option></select>
-        <input type="search" id="q" placeholder="Search… ( / )" aria-label="Search">
+        <input type="search" id="q" placeholder="Search" aria-label="Search" aria-keyshortcuts="/">
         <div class="seg" id="seg" role="group" aria-label="Filter"></div>
       </div>
     </div>
-    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
   </header>
   <div class="wrap notices">
     <p class="status" id="status" role="status"></p>
     <div class="banner" id="banner" hidden>
-      <p><b>Offline here.</b> claude.ai stops this page from reaching GitHub, so you see the saved data. The app installed from GitHub Pages updates live.</p>
+      <p><b>Saved data.</b> This page can’t reach GitHub from here. The installed app updates by itself once online.</p>
       <button type="button" id="dl" hidden>Download the app</button>
     </div>
     <p class="install" id="install" hidden>To install it: Safari’s Share button, then “Add to Home Screen”.</p>
@@ -73,10 +75,16 @@
   <section data-view="apercu" aria-label="Overview">
     <div class="kpis" id="kpis"></div>
     <div id="since"></div>
-    <h2 class="sec">To do now</h2>
-    <ul class="alerts" id="alerts"></ul>
-    <div class="sechead"><h2 class="sec">Repositories <small class="secnote">most urgent first</small></h2><div class="seg small" role="group" aria-label="Repository layout"><button type="button" data-layout="grid" aria-pressed="true">Grid</button><button type="button" data-layout="cards" aria-pressed="false">Cards</button></div></div>
-    <div class="repos" id="repos"></div>
+    <div class="ovgrid">
+      <div>
+        <div class="sechead"><h2 class="sec">To do now</h2></div>
+        <ul class="alerts" id="alerts"></ul>
+      </div>
+      <div>
+        <div class="sechead"><h2 class="sec">Repositories <small class="secnote">most urgent first</small></h2><div class="seg small" role="group" aria-label="Repository layout"><button type="button" data-layout="grid" aria-pressed="true">Grid</button><button type="button" data-layout="cards" aria-pressed="false">Cards</button></div></div>
+        <div class="repos" id="repos"></div>
+      </div>
+    </div>
   </section>
   <section data-view="activite" aria-label="Activity" hidden><div id="feed"></div></section>
   <section data-view="travaux" aria-label="PRs and issues" hidden><div id="work"></div></section>
@@ -84,27 +92,47 @@
   <section data-view="sante" aria-label="Repository health" hidden><div id="health"></div></section>
   <section data-view="stats" aria-label="Statistics" hidden><div id="stats"></div></section>
   <section data-view="skills" aria-label="Agents and skills" hidden>
-    <div class="row end"><button type="button" id="cpMd">Copy as Markdown</button><button type="button" id="cpJson">Copy as JSON</button></div>
     <div id="cat"></div>
+    <div class="row copyrow"><span>Copy this list as</span><button type="button" id="cpMd">Markdown</button><button type="button" id="cpJson">JSON</button></div>
   </section>
   <section data-view="settings" aria-label="Settings" hidden>
     <form id="cfgForm" class="cfgform">
-      <label>GitHub account <small>user or organisation; only its public repositories are followed</small><input type="text" id="owner" value="clement75000" autocomplete="off" spellcheck="false" required></label>
-      <label>Other branches for agents and skills <small>comma-separated, e.g. dev</small><input type="text" id="branches" spellcheck="false"></label>
-      <label>Automatic refresh
-        <select id="every"><option value="5">Every 5 min</option><option value="15" selected>Every 15 min</option><option value="30">Every 30 min</option><option value="0">Never</option></select></label>
-      <label>GitHub token, optional <small>without a token: 60 requests/hour, enough for a few repositories. A fine-grained token with no permissions raises it to 5,000/hour. Give it read-only “Administration” access to also check who must approve fork PRs before they run your CI. Kept only on this device.</small><input type="password" id="token" autocomplete="off" spellcheck="false"></label>
-      <div class="checks">
-        <label><input type="checkbox" id="forks"> Include forks</label>
-        <label><input type="checkbox" id="archived"> Include archived repositories</label>
-      </div>
-      <div class="row">
+      <fieldset>
+        <legend>What to follow</legend>
+        <label for="owner">GitHub account</label>
+        <input type="text" id="owner" value="clement75000" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="ownerHelp" required>
+        <p class="help" id="ownerHelp">A user or an organisation. Only its public repositories are followed.</p>
+        <label for="branches">Other branches for agents and skills</label>
+        <input type="text" id="branches" autocapitalize="off" spellcheck="false" placeholder="dev, next" aria-describedby="branchesHelp">
+        <p class="help" id="branchesHelp">Separate them with commas.</p>
+        <div class="checks">
+          <label><input type="checkbox" id="forks"> Include forks</label>
+          <label><input type="checkbox" id="archived"> Include archived repositories</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Updates and access</legend>
+        <label for="every">Automatic refresh</label>
+        <select id="every"><option value="5">Every 5 min</option><option value="15" selected>Every 15 min</option><option value="30">Every 30 min</option><option value="0">Never</option></select>
+        <label for="token">GitHub token, optional</label>
+        <input type="password" id="token" autocomplete="off" spellcheck="false" aria-describedby="tokenHelp">
+        <ul class="help" id="tokenHelp">
+          <li>Kept only on this device.</li>
+          <li>No token: 60 requests an hour, enough for a few repositories.</li>
+          <li>A fine-grained token with no permissions: 5,000 an hour.</li>
+          <li>With read-only “Administration” access, Health also checks who must approve fork PRs before they run your CI.</li>
+        </ul>
+      </fieldset>
+      <div class="row savebar">
         <button type="submit" class="go" id="save">Save and update</button>
         <button type="reset" id="revert">Undo changes</button>
-        <button type="button" id="clear">Clear local data</button>
+        <p class="saved" id="saved" role="status"></p>
       </div>
-      <p class="saved" id="saved" role="status"></p>
     </form>
+    <div class="cfgdata">
+      <div><h2>Data on this device</h2><p id="metaCfg"></p></div>
+      <button type="button" id="clear">Clear local data</button>
+    </div>
   </section>
   <div class="side" id="side"></div>
 </main>
@@ -128,10 +156,10 @@
   <p class="keysfoot"><button type="button" class="go" id="keysClose">Close</button></p>
 </dialog>
 
-<script src="core.js?v=26"></script>
-<script src="monitor.js?v=26"></script>
-<script src="snapshot.js?v=26"></script>
-<script src="stats.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="core.js?v=27"></script>
+<script src="monitor.js?v=27"></script>
+<script src="snapshot.js?v=27"></script>
+<script src="stats.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>
